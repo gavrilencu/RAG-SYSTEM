@@ -58,6 +58,34 @@ Când frontend-ul nu e pe aceeași mașină cu backend-ul, setează `NEXT_PUBLIC
   - promptul de sistem și parola.
 - Setările se aplică imediat. Dacă schimbi modelul de embedding sau fragmentarea, documentele se reindexează automat.
 
+## Rulare cu Docker (recomandat pentru server)
+
+```bash
+docker compose up -d --build        # ollama + descărcarea modelelor + backend + frontend
+```
+
+- Aplicația e la `http://<server>:3000`, iar API-ul la `http://<server>:8000/docs`.
+- **GPU:** ai nevoie de driver NVIDIA și NVIDIA Container Toolkit pe host (pe Windows, Docker Desktop cu WSL2).
+- **Fără GPU:** șterge blocurile `deploy:` din `docker-compose.yml` și construiește cu `TORCH_INDEX=https://download.pytorch.org/whl/cpu docker compose build backend`.
+
+Variabile utile (le pui într-un fișier `.env` lângă `docker-compose.yml`):
+
+| Variabilă | Implicit | Rol |
+|---|---|---|
+| `RAG_ADMIN_PASSWORD` | `admin` | parola inițială a contului local `admin` |
+| `CHAT_MODEL` / `EMBED_MODEL` | `qwen3.5:4b` / `bge-m3` | modelele descărcate automat la prima pornire |
+| `NEXT_PUBLIC_API_URL` | (gol = același host, portul 8000) | adresa API-ului văzută din browser, de exemplu prin reverse proxy |
+| `TORCH_INDEX` | CUDA 13.0 | sursa PyTorch (CUDA sau CPU) |
+
+Volume persistente:
+- `rag-data`: index, setări, documente, jurnale și cheia de criptare `secret.key` (fă-i backup!);
+- `rag-models`: reranker și modelele OCR;
+- `ollama`: modelele LLM.
+
+Folderele locale folosite ca sursă de documente se montează în `backend` (vezi comentariul din `docker-compose.yml`).
+
+**Spațiu pe disc:** imaginea backend are ~3,5 GB, din cauza PyTorch CUDA, la care se adaugă modelele Ollama (~5 GB) și reranker-ul (~2,2 GB). Pe Windows, Docker Desktop ține totul implicit pe C:, iar locația se poate muta din *Settings → Resources → Advanced → Disk image location*.
+
 ## Instalare cu GPU (recomandat)
 
 Backend-ul rulează în mediul virtual `backend/.venv`, care conține PyTorch cu suport CUDA. Restul proiectelor Python de pe server nu sunt afectate.

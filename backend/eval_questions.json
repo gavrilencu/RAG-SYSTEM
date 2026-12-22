@@ -1,0 +1,99 @@
+[
+ {
+  "q": "Care este comisionul pentru retragerea numerarului de la ATM-ul altei bănci din Republica Moldova cu cardul Visa SIGUR?",
+  "expect": [
+   "0.6%"
+  ],
+  "note": "tabel, valoare în vigoare până la 27.12.2026"
+ },
+ {
+  "q": "Cât costă retragerea de numerar la un ATM al altei bănci din străinătate cu cardul Debit Mastercard MERCI?",
+  "expect": [
+   "1.20%"
+  ],
+  "note": "tabel, rând vecin cu cel de mai sus"
+ },
+ {
+  "q": "Cât costă înlocuirea cardului Visa SIGUR în caz de pierdere sau furt?",
+  "expect": [
+   "3 EUR"
+  ]
+ },
+ {
+  "q": "Care este limita zilnică pentru retragerea de numerar cu cardul Visa SIGUR?",
+  "expect": [
+   "15 000"
+  ],
+  "note": "sub-tabel cu antet propriu"
+ },
+ {
+  "q": "Ce rată a dobânzii se calculează la disponibilul din contul de card Visa SIGUR?",
+  "expect": [
+   "1,5%"
+  ]
+ },
+ {
+  "q": "Cât costă vizualizarea soldului la bancomatele altor bănci cu cardul Visa SIGUR?",
+  "expect": [
+   "0.5 EUR"
+  ]
+ },
+ {
+  "q": "Cât costă abonamentul OTP SMS Banking pentru persoane fizice?",
+  "expect": [
+   "15 MDL"
+  ]
+ },
+ {
+  "q": "Care este comisionul pentru închiderea unui cont de economii?",
+  "expect": [
+   "20 MDL"
+  ]
+ },
+ {
+  "q": "Cât costă eliberarea unui istoric de cont pentru o perioadă mai mare de 3 luni?",
+  "expect": [
+   "60 MDL"
+  ]
+ },
+ {
+  "q": "Care este comisionul de rambursare anticipată a creditului dacă până la scadență a rămas mai mult de un an?",
+  "expect": [
+   "1%"
+  ]
+ },
+ {
+  "q": "Ce comision se percepe la plata serviciilor Moldtelecom?",
+  "expect": [
+   "20 MDL"
+  ],
+  "note": "termen exact: Moldtelecom"
+ },
+ {
+  "q": "Care este rata dobânzii fixă pentru creditul ToTo Simplu?",
+  "expect": [
+   "26%"
+  ],
+  "note": "tabel transpus"
+ },
+ {
+  "q": "Ce poate face banca dacă mijloacele de pe un cont de depozit fac obiectul unui ordin incaso?",
+  "expect": [
+   "rezili"
+  ],
+  "note": "text în 2 coloane"
+ },
+ {
+  "q": "Cât costă înlocuirea cardului Debit Mastercard MERCI pierdut?",
+  "expect": [
+   "3 EUR"
+  ],
+  "followup": {
+   "q": "Și emiterea urgentă a cardului?",
+   "expect": [
+    "200 MDL"
+   ],
+   "note": "întrebare de continuare"
+  }
+ }
+]

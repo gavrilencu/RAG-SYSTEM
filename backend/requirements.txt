@@ -1,0 +1,19 @@
+fastapi
+uvicorn
+chromadb
+ollama
+pypdf
+pdfplumber
+pypdfium2
+python-docx
+openpyxl
+boto3
+smbprotocol
+requests
+pydantic
+ldap3
+cryptography
+transformers
+easyocr
+# PyTorch cu CUDA (GPU) se instalează separat, vezi README:
+#   pip install torch torchvision --index-url https://download.pytorch.org/whl/cu130

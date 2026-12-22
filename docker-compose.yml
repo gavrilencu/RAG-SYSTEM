@@ -1,0 +1,86 @@
+# ============================================================
+#  Knowledge Assistant — stack complet (Ollama + backend + frontend)
+#
+#  Pornire:   docker compose up -d --build
+#  Aplicație: http://<server>:3000      API: http://<server>:8000/docs
+#
+#  GPU: necesită driver NVIDIA + NVIDIA Container Toolkit pe host.
+#  Fără GPU: șterge blocurile „deploy:” și construiește backend-ul cu
+#            TORCH_INDEX=https://download.pytorch.org/whl/cpu (vezi mai jos).
+# ============================================================
+name: knowledge-assistant
+
+x-gpu: &gpu
+  deploy:
+    resources:
+      reservations:
+        devices:
+          - driver: nvidia
+            count: all
+            capabilities: [gpu]
+
+services:
+  ollama:
+    image: ollama/ollama:latest
+    restart: unless-stopped
+    <<: *gpu
+    environment:
+      OLLAMA_KEEP_ALIVE: "-1"              # modelele rămân încărcate în GPU
+      OLLAMA_CONTEXT_LENGTH: "4096"        # evită contexte uriașe care nu încap în VRAM
+    volumes:
+      - ollama:/root/.ollama
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+    # ports: ["11434:11434"]               # doar dacă vrei acces direct la Ollama din afara stack-ului
+
+  # descarcă modelele la prima pornire (apoi se oprește)
+  ollama-pull:
+    image: ollama/ollama:latest
+    depends_on:
+      ollama:
+        condition: service_healthy
+    environment:
+      OLLAMA_HOST: http://ollama:11434
+    entrypoint: ["/bin/sh", "-c", "for m in ${CHAT_MODEL:-qwen3.5:4b} ${EMBED_MODEL:-bge-m3}; do ollama pull $$m; done"]
+    restart: "no"
+
+  backend:
+    build:
+      context: ./backend
+      args:
+        TORCH_INDEX: ${TORCH_INDEX:-https://download.pytorch.org/whl/cu130}
+    restart: unless-stopped
+    <<: *gpu
+    depends_on:
+      ollama:
+        condition: service_healthy
+    environment:
+      OLLAMA_HOST: http://ollama:11434
+      RAG_ADMIN_PASSWORD: ${RAG_ADMIN_PASSWORD:-admin}   # parola inițială a contului local admin
+    volumes:
+      - rag-data:/data                     # index, setări, documente, jurnale, secret.key
+      - rag-models:/models                 # reranker (HuggingFace) + modele OCR
+      # foldere locale/UNC ca sursă de documente: montează-le aici și folosește calea din container, ex.:
+      # - /mnt/documente:/sources/documente:ro
+    ports:
+      - "8000:8000"
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-}
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "3000:3000"
+
+volumes:
+  ollama:
+  rag-data:
+  rag-models:
