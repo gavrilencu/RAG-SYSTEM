@@ -1,0 +1,27 @@
+# Date de rulare — conțin cheia de criptare, parole (hash), întrebările utilizatorilor, documente, index.
+# NU se pun niciodată în git. Se salvează prin backup (Admin → Backup).
+/data/
+
+# Certificate și chei private (HTTPS)
+/certs/*
+!/certs/README.md
+*.pem
+*.key
+*.pfx
+*.p12
+*.keytab
+
+# Variabile de mediu (parole, chei)
+.env
+.env.*
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# Node / Next.js (și în frontend/.gitignore)
+node_modules/
+.next/
+.next-test/
+frontend/public/pdfjs/

@@ -1,0 +1,243 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --bg: #f7f8fa;
+  --surface: #ffffff;
+  --surface-2: #f2f4f7;
+  --surface-3: #e9ecf1;
+  --line: #e4e7ec;
+  --line-strong: #d0d5dd;
+  --fg: #101828;
+  --fg-2: #475467;
+  --fg-3: #8a94a6;
+  --brand: #2563eb;
+  --brand-hover: #1d4ed8;
+  --brand-soft: #eef4ff;
+  --brand-fg: #1e40af;
+  --ok: #12b76a;
+  --warn: #f79009;
+  --err: #e5484d;
+  --user: #2563eb;
+  --user-fg: #ffffff;
+  --glass: rgb(255 255 255 / 0.66);
+  --glass-strong: rgb(255 255 255 / 0.82);
+  --glass-line: rgb(16 24 40 / 0.08);
+  --aurora-1: #60a5fa;
+  --aurora-2: #a78bfa;
+  --aurora-3: #22d3ee;
+}
+
+.dark {
+  --bg: #070a12;
+  --surface: #0f131d;
+  --surface-2: #171b24;
+  --surface-3: #202533;
+  --line: #222736;
+  --line-strong: #2e3446;
+  --fg: #eceef2;
+  --fg-2: #a6aebf;
+  --fg-3: #687083;
+  --brand: #3b82f6;
+  --brand-hover: #60a5fa;
+  --brand-soft: #16213a;
+  --brand-fg: #9bbcff;
+  --ok: #32d583;
+  --warn: #fdb022;
+  --err: #f97066;
+  --user: #1d3b72;
+  --user-fg: #eaf1ff;
+  --glass: rgb(17 22 34 / 0.55);
+  --glass-strong: rgb(17 22 34 / 0.78);
+  --glass-line: rgb(255 255 255 / 0.07);
+  --aurora-1: #1d4ed8;
+  --aurora-2: #6d28d9;
+  --aurora-3: #0e7490;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-surface-3: var(--surface-3);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-fg: var(--fg);
+  --color-fg-2: var(--fg-2);
+  --color-fg-3: var(--fg-3);
+  --color-brand: var(--brand);
+  --color-brand-hover: var(--brand-hover);
+  --color-brand-soft: var(--brand-soft);
+  --color-brand-fg: var(--brand-fg);
+  --color-ok: var(--ok);
+  --color-warn: var(--warn);
+  --color-err: var(--err);
+  --color-user: var(--user);
+  --color-user-fg: var(--user-fg);
+  --color-glass: var(--glass);
+  --color-glass-strong: var(--glass-strong);
+  --color-glass-line: var(--glass-line);
+  --font-sans: var(--font-geist-sans), "Segoe UI", system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), Consolas, monospace;
+  --shadow-soft: 0 1px 2px rgb(16 24 40 / 0.05);
+  --shadow-card: 0 1px 3px rgb(16 24 40 / 0.07), 0 1px 2px rgb(16 24 40 / 0.04);
+  --shadow-pop: 0 16px 40px -12px rgb(16 24 40 / 0.22), 0 4px 10px -4px rgb(16 24 40 / 0.08);
+  --animate-fade-up: fade-up 0.35s cubic-bezier(0.2, 0.7, 0.3, 1);
+  @keyframes fade-up {
+    from { opacity: 0; transform: translateY(6px); }
+  }
+}
+
+html, body { height: 100%; }
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+* { scrollbar-width: thin; scrollbar-color: var(--surface-3) transparent; }
+::selection { background: color-mix(in srgb, var(--brand) 25%, transparent); }
+
+/* Conținut markdown în răspunsuri */
+.prose-chat { line-height: 1.65; overflow-wrap: anywhere; }
+.prose-chat p { margin: 0 0 0.65em; }
+.prose-chat p:last-child { margin-bottom: 0; }
+.prose-chat ul, .prose-chat ol { margin: 0.3em 0 0.75em; padding-left: 1.4em; }
+.prose-chat ul { list-style: disc; }
+.prose-chat ol { list-style: decimal; }
+.prose-chat li { margin: 0.2em 0; }
+.prose-chat li::marker { color: var(--fg-3); }
+.prose-chat h1, .prose-chat h2, .prose-chat h3, .prose-chat h4 { font-weight: 650; margin: 1em 0 0.4em; font-size: 1.02em; }
+.prose-chat strong { font-weight: 650; }
+.prose-chat code { font-family: var(--font-mono); font-size: 0.86em; background: var(--surface-2); border: 1px solid var(--line); padding: 0.1em 0.35em; border-radius: 5px; }
+.prose-chat pre { background: var(--surface-2); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; overflow-x: auto; margin: 0.6em 0; }
+.prose-chat pre code { background: none; border: none; padding: 0; }
+.prose-chat table { border-collapse: collapse; margin: 0.6em 0 0.9em; font-size: 0.92em; display: block; overflow-x: auto; }
+.prose-chat th, .prose-chat td { border: 1px solid var(--line); padding: 6px 10px; text-align: left; }
+.prose-chat th { background: var(--surface-2); font-weight: 600; }
+.prose-chat a { color: var(--brand); text-decoration: underline; text-underline-offset: 2px; }
+.prose-chat blockquote { border-left: 3px solid var(--line-strong); padding-left: 12px; color: var(--fg-2); margin: 0.6em 0; }
+
+.caret::after {
+  content: ""; display: inline-block; width: 7px; height: 1.05em; margin-left: 3px; vertical-align: -0.18em;
+  background: var(--brand); border-radius: 1px; animation: blink 1s steps(2) infinite;
+}
+@keyframes blink { 50% { opacity: 0; } }
+
+/* Marcaj galben pentru pasajul citat în vizualizatorul de documente */
+.textLayer mark.src-hl {
+  color: transparent;
+  background: rgb(255 213 0 / 0.42);
+  mix-blend-mode: multiply;
+  border-radius: 2px;
+  box-shadow: 0 0 0 1.5px rgb(255 190 0 / 0.55);
+  animation: hl-in 1.2s ease-out;
+}
+mark.src-hl-text {
+  background: rgb(255 221 51 / 0.65);
+  color: inherit;
+  border-radius: 3px;
+  box-shadow: 0 0 0 2px rgb(255 200 0 / 0.5);
+  padding: 1px 0;
+  animation: hl-in 1.2s ease-out;
+}
+@keyframes hl-in {
+  0% { box-shadow: 0 0 0 8px rgb(255 190 0 / 0.0), 0 0 0 0 rgb(255 190 0 / 0.9); }
+  40% { box-shadow: 0 0 0 4px rgb(255 190 0 / 0.6); }
+}
+.src-box {
+  background: rgb(255 213 0 / 0.38);
+  mix-blend-mode: multiply;
+  border-radius: 3px;
+  box-shadow: 0 0 0 1.5px rgb(230 170 0 / 0.75);
+  animation: hl-in 1.2s ease-out;
+}
+
+
+/* ================= Efecte vizuale ================= */
+/* Aurora: pete de culoare animate lent */
+.aurora-blob { position: absolute; border-radius: 9999px; filter: blur(80px); will-change: transform; }
+.aurora-a { width: 55vw; height: 55vw; left: -12vw; top: -22vw; background: radial-gradient(circle, var(--aurora-1), transparent 65%); animation: drift-a 26s ease-in-out infinite alternate; }
+.aurora-b { width: 48vw; height: 48vw; right: -14vw; top: 8vh; background: radial-gradient(circle, var(--aurora-2), transparent 65%); animation: drift-b 32s ease-in-out infinite alternate; }
+.aurora-c { width: 42vw; height: 42vw; left: 28vw; bottom: -24vw; background: radial-gradient(circle, var(--aurora-3), transparent 65%); animation: drift-c 38s ease-in-out infinite alternate; }
+@keyframes drift-a { to { transform: translate(14vw, 10vh) scale(1.15); } }
+@keyframes drift-b { to { transform: translate(-12vw, 14vh) scale(0.9); } }
+@keyframes drift-c { to { transform: translate(10vw, -12vh) scale(1.2); } }
+.aurora-grid {
+  position: absolute; inset: 0;
+  background-image: linear-gradient(var(--glass-line) 1px, transparent 1px), linear-gradient(90deg, var(--glass-line) 1px, transparent 1px);
+  background-size: 44px 44px;
+  mask-image: radial-gradient(ellipse 70% 60% at 50% 35%, black 20%, transparent 75%);
+}
+.aurora-noise {
+  position: absolute; inset: 0; opacity: 0.035; mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+/* Sticlă */
+.glass {
+  background: var(--glass);
+  backdrop-filter: blur(18px) saturate(1.4);
+  -webkit-backdrop-filter: blur(18px) saturate(1.4);
+  border: 1px solid var(--glass-line);
+}
+.glass-strong {
+  background: var(--glass-strong);
+  backdrop-filter: blur(22px) saturate(1.5);
+  -webkit-backdrop-filter: blur(22px) saturate(1.5);
+  border: 1px solid var(--glass-line);
+}
+
+/* Card 3D cu reflexie */
+.tilt {
+  position: relative; transform-style: preserve-3d;
+  transform: perspective(900px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) translateZ(0);
+  transition: transform 0.35s cubic-bezier(0.2, 0.7, 0.3, 1), box-shadow 0.35s, border-color 0.25s;
+}
+.tilt:hover { transition: transform 0.08s linear, box-shadow 0.35s, border-color 0.25s; }
+.tilt-glare {
+  pointer-events: none; position: absolute; inset: 0; border-radius: inherit; opacity: var(--go, 0); transition: opacity 0.3s;
+  background: radial-gradient(420px circle at var(--gx, 50%) var(--gy, 50%), rgb(255 255 255 / 0.16), transparent 45%);
+  mix-blend-mode: overlay;
+}
+
+/* Text în gradient */
+.text-gradient {
+  background: linear-gradient(100deg, var(--fg) 20%, var(--brand) 55%, #8b5cf6 80%);
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+
+/* Chenar luminos animat (composer / elemente active) */
+@property --angle { syntax: "<angle>"; initial-value: 0deg; inherits: false; }
+.glow-border { position: relative; isolation: isolate; }
+.glow-border::before {
+  content: ""; position: absolute; inset: -1px; border-radius: inherit; padding: 1px; z-index: -1;
+  background: conic-gradient(from var(--angle), transparent 0%, #3b82f6 18%, #22d3ee 30%, #8b5cf6 45%, transparent 60%, transparent 100%);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude;
+  opacity: 0; transition: opacity 0.4s; animation: spin-angle 4s linear infinite;
+}
+.glow-border:focus-within::before, .glow-border.is-active::before { opacity: 1; }
+@keyframes spin-angle { to { --angle: 360deg; } }
+
+/* Avatar asistent: inel care se rotește cât timp lucrează */
+.ai-ring { position: relative; }
+.ai-ring.is-active::after {
+  content: ""; position: absolute; inset: -3px; border-radius: 30%;
+  background: conic-gradient(from var(--angle), #3b82f6, #22d3ee, #8b5cf6, #3b82f6);
+  animation: spin-angle 1.6s linear infinite; z-index: -1; filter: blur(1px);
+}
+
+/* Lumină care urmărește cursorul pe suprafețe mari */
+.spotlight { background: radial-gradient(600px circle at var(--mx, 50%) var(--my, 0%), color-mix(in srgb, var(--brand) 9%, transparent), transparent 60%); }
+
+/* Apariție în cascadă */
+.stagger > * { animation: fade-up 0.5s cubic-bezier(0.2, 0.7, 0.3, 1) both; }
+.stagger > *:nth-child(2) { animation-delay: 0.06s; } .stagger > *:nth-child(3) { animation-delay: 0.12s; }
+.stagger > *:nth-child(4) { animation-delay: 0.18s; } .stagger > *:nth-child(5) { animation-delay: 0.24s; }
+@keyframes fade-up { from { opacity: 0; transform: translateY(8px); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .aurora-blob, .glow-border::before, .ai-ring.is-active::after, .stagger > * { animation: none !important; }
+  .tilt { transform: none !important; }
+}

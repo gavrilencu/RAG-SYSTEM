@@ -1,0 +1,8 @@
+node_modules/
+.next/
+.next-test/
+public/pdfjs/
+npm-debug.log*
+.env*
+Dockerfile
+.dockerignore
