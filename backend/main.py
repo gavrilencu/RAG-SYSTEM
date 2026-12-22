@@ -8,24 +8,43 @@ sys.stdout.reconfigure(encoding="utf-8")
 sys.stderr.reconfigure(encoding="utf-8")
 
 import ollama, uvicorn
-from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, PlainTextResponse, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, StreamingResponse
 from pydantic import BaseModel
 
-import access, auth, config, directory, engine, storage
+import access, auth, backup, config, directory, engine, monitor, sso, storage
 
 
 @asynccontextmanager
 async def lifespan(_):
     threading.Thread(target=lambda: (engine.warmup(), engine.enqueue_all()), daemon=True).start()
     threading.Thread(target=storage.scheduler, daemon=True).start()      # sincronizare automată S3
+    threading.Thread(target=monitor.sampler, daemon=True).start()        # GPU / CPU / RAM / disc la 5 s
+    threading.Thread(target=backup.scheduler, daemon=True).start()       # backup zilnic în S3
     yield
 
 
 app = FastAPI(title="RAG Enterprise API", lifespan=lifespan)
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
 admin = Depends(auth.require_admin)
+
+
+@app.middleware("http")
+async def measure(request: Request, call_next):
+    """Latența și statusul fiecărei cereri API + capturarea erorilor neprevăzute."""
+    t = time.perf_counter()
+    try:
+        response = await call_next(request)
+    except Exception as e:
+        route = getattr(request.scope.get("route"), "path", request.url.path)
+        monitor.request(route, 500, (time.perf_counter() - t) * 1000)
+        monitor.error("api", f"{request.method} {route}: {e}", e)
+        raise
+    route = getattr(request.scope.get("route"), "path", None)
+    if route and route.startswith("/api/") and route != "/api/admin/monitoring":
+        monitor.request(f"{request.method} {route}", response.status_code, (time.perf_counter() - t) * 1000)
+    return response
 User = Depends(auth.require_user)
 
 
@@ -99,6 +118,7 @@ def chat(body: ChatIn, ident: dict | None = User):
         try:
             yield from engine.chat_stream(body.q.strip(), hist, allowed, who)
         except Exception as e:
+            monitor.error("chat", str(e), e)
             yield {"type": "error", "message": str(e)}
     return ndjson(gen())
 
@@ -148,7 +168,40 @@ def login(body: LoginIn, request: Request):
 def session(ident: dict | None = Depends(auth.optional_identity)):
     """Public: modul de acces + utilizatorul curent (dacă există)."""
     p = access.load()
-    return {"auth_mode": p.auth_mode, "ldap_enabled": directory.load().enabled, "user": ident}
+    return {"auth_mode": p.auth_mode, "ldap_enabled": directory.load().enabled, "user": ident,
+            "sso_enabled": sso.settings()["enabled"] and directory.load().enabled}
+
+
+@app.get("/api/auth/sso")
+def sso_login(authorization: str = Header(default="")):
+    """Login automat cu contul Windows: 401 + „WWW-Authenticate: Negotiate” -> browserul trimite tichetul Kerberos."""
+    if not sso.settings()["enabled"]:
+        raise HTTPException(404, "Autentificarea automată nu este activată")
+    if not authorization.lower().startswith("negotiate "):
+        return JSONResponse({"detail": "Kerberos necesar"}, status_code=401, headers={"WWW-Authenticate": "Negotiate"})
+    try:
+        username, out = sso.accept(authorization)
+    except sso.SsoError as e:
+        return JSONResponse({"detail": str(e)}, status_code=401)      # fără WWW-Authenticate: fără bucle în browser
+    try:
+        user = directory.lookup_user(username)
+    except directory.LdapError as e:
+        monitor.error("sso", f"Căutare LDAP pentru {username}: {e}")
+        raise HTTPException(503, "Serverul de directoare nu răspunde. Contactează administratorul.")
+    if not user:
+        raise HTTPException(403, "Contul tău nu a fost găsit în director.")
+    role = access.role_for([g["dn"] for g in user["groups"]])
+    if not role:
+        raise HTTPException(403, "Contul tău nu face parte din grupele care au acces la asistent.")
+    access.record_login(user, role)
+    token = auth.make_token(user["username"].lower())
+    return JSONResponse({"token": token, "user": auth.identity_from_token(token)},
+                        headers={"WWW-Authenticate": f"Negotiate {out}"} if out else None)
+
+
+@app.get("/api/admin/sso", dependencies=[Depends(auth.require_admin)])
+def sso_status():
+    return sso.status()
 
 
 @app.get("/api/auth/me", dependencies=[admin])
@@ -479,6 +532,67 @@ def sync_storage(sid: str):
     return {"ok": True}
 
 
+# ================= Admin: monitorizare =================
+@app.get("/api/admin/monitoring", dependencies=[admin])
+def monitoring(window: int = 3600):
+    window = max(300, min(window, 7 * 86400))
+    snap = monitor.snapshot(engine.recent_queries(5000), window)
+    try:
+        snap["models"] = [{"name": m.model, "vram": m.size_vram} for m in ollama.ps().models]
+        snap["ollama"] = True
+    except Exception as e:
+        snap["models"], snap["ollama"] = [], False
+        snap["errors"].insert(0, {"ts": time.time(), "source": "ollama", "message": f"Ollama indisponibil: {e}", "detail": ""})
+    snap["indexing_errors"] = [{"name": k, "error": v.get("error", "")} for k, v in engine.status.items() if v.get("state") == "error"]
+    snap["sources"] = [{"name": s.name, "type": s.type, **storage.read_state(s.id)} for s in storage.load()]
+    return snap
+
+
+# ================= Admin: backup =================
+def _merge_backup(body: dict) -> backup.BackupConfig:
+    cur = backup.load()
+    data = {**cur.model_dump(), **{k: v for k, v in body.items() if k not in ("has_secret", "has_passphrase", "status")}}
+    for k in ("secret_key", "passphrase"):                 # gol = păstrează valoarea salvată
+        if not body.get(k):
+            data[k] = getattr(cur, k)
+    data["prefix"] = (data.get("prefix") or "").lstrip("/")
+    return backup.BackupConfig.model_validate(data)
+
+
+@app.get("/api/admin/backup", dependencies=[admin])
+def get_backup():
+    cfg = backup.load()
+    try:
+        items = backup.list_backups(cfg)
+        list_error = None
+    except Exception as e:
+        items, list_error = [], backup._friendly(e)
+    return {"config": backup.public(cfg), "backups": items[:50], "list_error": list_error}
+
+
+@app.put("/api/admin/backup", dependencies=[admin])
+def put_backup(body: dict):
+    cfg = _merge_backup(body)
+    backup.save(cfg)
+    return {"config": backup.public(cfg)}
+
+
+@app.post("/api/admin/backup/test", dependencies=[admin])
+def test_backup(body: dict):
+    return backup.test(_merge_backup(body))
+
+
+@app.post("/api/admin/backup/run", dependencies=[admin])
+def run_backup():
+    cfg = backup.load()
+    if not (cfg.bucket and cfg.passphrase):
+        raise HTTPException(400, "Configurează și salvează mai întâi bucket-ul și fraza-parolă.")
+    threading.Thread(target=backup.run, daemon=True).start()
+    return {"ok": True}
+
+
 if __name__ == "__main__":
     import os
-    uvicorn.run(app, host="0.0.0.0", port=int(os.environ.get("RAG_PORT", 8000)))
+    # în spatele reverse proxy-ului (Caddy): IP-ul real al clientului din X-Forwarded-For
+    uvicorn.run(app, host="0.0.0.0", port=int(os.environ.get("RAG_PORT", 8000)),
+                proxy_headers=True, forwarded_allow_ips=os.environ.get("RAG_TRUSTED_PROXIES", "127.0.0.1"))

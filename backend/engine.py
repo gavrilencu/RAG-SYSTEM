@@ -135,6 +135,8 @@ def _worker():
         except Exception as e:
             status[name] = {"state": "error", "progress": 0, "error": str(e)}
             print(f"[index] {name}: {e}")
+            import monitor
+            monitor.error("indexare", f"{display_name(name)}: {e}", e)
         _jobs.task_done()
 
 

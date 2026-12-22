@@ -3,17 +3,19 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
-import { AlertTriangle, Boxes, Cloud, FileStack, LayoutDashboard, LogOut, MessageSquareText, SlidersHorizontal, UsersRound } from "lucide-react";
+import { Activity, AlertTriangle, Boxes, Cloud, DatabaseBackup, FileStack, LayoutDashboard, LogOut, MessageSquareText, SlidersHorizontal, UsersRound } from "lucide-react";
 import { ApiError, api, getToken, setToken, type Health, type Session } from "@/lib/api";
 import { Logo, StatusDot, ThemeToggle, cx } from "@/components/ui";
 import { Aurora } from "@/components/fx";
 
 const NAV = [
   { href: "/admin", label: "Dashboard", icon: LayoutDashboard },
+  { href: "/admin/monitoring", label: "Monitorizare", icon: Activity },
   { href: "/admin/models", label: "Modele AI", icon: Boxes },
   { href: "/admin/documents", label: "Documente", icon: FileStack },
   { href: "/admin/sources", label: "Surse de date", icon: Cloud },
   { href: "/admin/access", label: "Utilizatori și acces", icon: UsersRound },
+  { href: "/admin/backup", label: "Backup", icon: DatabaseBackup },
   { href: "/admin/settings", label: "Setări RAG", icon: SlidersHorizontal },
 ];
 

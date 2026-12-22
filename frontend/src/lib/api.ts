@@ -1,5 +1,7 @@
 // Client pentru API-ul FastAPI.
+// "/" = aceeași adresă cu aplicația (în spatele reverse proxy-ului HTTPS); gol = același host, portul 8000.
 export const API_BASE =
+  process.env.NEXT_PUBLIC_API_URL === "/" ? "" :
   process.env.NEXT_PUBLIC_API_URL ||
   (typeof window !== "undefined" ? `${window.location.protocol}//${window.location.hostname}:8000` : "http://localhost:8000");
 
@@ -98,7 +100,7 @@ export type S3Source = {
 /** Numele afișat al unui document (pentru cele din S3: numele fișierului, fără sursă/prefix). */
 export const docName = (id: string) => (/^(src|s3):/.test(id) ? id.slice(id.lastIndexOf("/") + 1) : id);
 export type Identity = { sub: string; username: string; name: string; email: string; role: "admin" | "user"; groups: GroupRef[]; source: "local" | "ldap" };
-export type Session = { auth_mode: "public" | "ldap"; ldap_enabled: boolean; user: Identity | null };
+export type Session = { auth_mode: "public" | "ldap"; ldap_enabled: boolean; user: Identity | null; sso_enabled?: boolean };
 export type AccessPolicy = { auth_mode: "public" | "ldap"; admin_groups: GroupRef[]; user_groups: GroupRef[]; documents: Record<string, GroupRef[]> };
 export type LdapConfig = {
   enabled: boolean; preset: "ad" | "openldap"; server_url: string; start_tls: boolean; verify_cert: boolean;
@@ -155,6 +157,20 @@ export type Stats = {
   avg_retrieval_ms: number; avg_tokens_per_sec: number; documents: number; chunks: number; storage_bytes: number;
   per_day: { day: string; count: number }[]; top_sources: [string, number][]; models_used: [string, number][];
   recent: QueryLog[];
+};
+
+export type GpuSample = { name: string; util: number; mem_used: number; mem_total: number; temp: number; power_w: number } | null;
+export type Sample = { ts: number; gpu: GpuSample; cpu: number; ram: number; disk_free: number; disk_total: number };
+export type Pct = { p50: number | null; p95: number | null };
+export type Monitoring = {
+  now: Sample; samples: Sample[];
+  chat: { count: number; series: { ts: number; count: number; p50: number | null; p95: number | null }[]; first_token: Pct; total: Pct; retrieval: Pct };
+  endpoints: { route: string; count: number; p50: number | null; p95: number | null; errors: number }[];
+  requests: { total: number; errors_5xx: number; errors_4xx: number };
+  errors: { ts: number; source: string; message: string; detail: string }[];
+  models: { name: string; vram: number }[]; ollama: boolean;
+  indexing_errors: { name: string; error: string }[];
+  sources: (SyncStatus & { name: string; type: string })[];
 };
 
 // ---------- utilitare ----------

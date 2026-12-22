@@ -493,6 +493,8 @@ def sync(sid: str) -> dict:
                   "added": added, "updated": updated, "removed": removed, "unchanged": skipped, "last_error": None}
     except Exception as e:
         status = {**man.get("status", {}), "state": "error", "last_error": _friendly(e), "last_attempt": int(time.time())}
+        import monitor
+        monitor.error("sincronizare", f"{s.name}: {_friendly(e)}", e)
     finally:
         _close(prov)
         _save_manifest(sid, {"objects": objs, "status": status})

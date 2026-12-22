@@ -27,6 +27,8 @@
   --aurora-1: #60a5fa;
   --aurora-2: #a78bfa;
   --aurora-3: #22d3ee;
+  --series-1: #257de0;   /* paletă grafice validată (CVD) — slot 1 albastru */
+  --series-2: #f47230;   /* slot 2 portocaliu */
 }
 
 .dark {
@@ -54,6 +56,8 @@
   --aurora-1: #1d4ed8;
   --aurora-2: #6d28d9;
   --aurora-3: #0e7490;
+  --series-1: #338ced;
+  --series-2: #e76624;
 }
 
 @theme inline {

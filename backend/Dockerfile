@@ -18,9 +18,9 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     EASYOCR_MODULE_PATH=/models/easyocr \
     OLLAMA_HOST=http://ollama:11434
 
-# biblioteci de sistem pentru OpenCV (EasyOCR), PDF și Kerberos/SMB
-RUN apt-get update && apt-get install -y --no-install-recommends \
-        libgl1 libglib2.0-0 libgomp1 curl ca-certificates \
+# biblioteci de sistem pentru OpenCV (EasyOCR), PDF și Kerberos (GSSAPI, pentru login automat cu contul Windows)
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+        libgl1 libglib2.0-0 libgomp1 curl ca-certificates libkrb5-dev krb5-user gcc \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
@@ -30,7 +30,8 @@ RUN pip install torch torchvision --index-url ${TORCH_INDEX}
 
 # 2) dependențele aplicației
 COPY requirements.txt .
-RUN pip install -r requirements.txt
+RUN pip install -r requirements.txt \
+    && apt-get purge -y gcc && apt-get autoremove -y --purge && rm -rf /var/lib/apt/lists/*
 
 # 3) codul
 COPY *.py eval_questions.json ./

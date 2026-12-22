@@ -1,0 +1,46 @@
+# ============================================================
+#  Reverse proxy HTTPS — o singură adresă pentru aplicație și API
+#    https://{$RAG_HOSTNAME}/        -> frontend (Next.js)
+#    https://{$RAG_HOSTNAME}/api/*   -> backend (FastAPI)
+#
+#  Certificat (variabila TLS):
+#    TLS=internal                                   -> certificat de test generat de Caddy (avertisment în browser)
+#    TLS=/certs/server.crt /certs/server.key        -> certificatul emis de CA-ul intern al companiei
+# ============================================================
+{
+	admin off
+	email {$ACME_EMAIL:admin@localhost}
+}
+
+{$RAG_HOSTNAME:localhost} {
+	tls {$TLS:internal}
+
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		-Server
+	}
+
+	# API: fără buffering, ca răspunsurile asistentului să apară token cu token
+	handle /api/* {
+		reverse_proxy backend:8000 {
+			flush_interval -1
+			header_up X-Forwarded-Proto https
+		}
+	}
+
+	handle {
+		reverse_proxy frontend:3000
+	}
+
+	log {
+		output stdout
+		format console
+	}
+}
+# HTTP -> HTTPS: redirecționare automată (Caddy)

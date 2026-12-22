@@ -3,8 +3,8 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { ArrowLeft, ArrowRight, Lock, ShieldCheck, User } from "lucide-react";
-import { api, setToken, type Identity, type Session } from "@/lib/api";
+import { ArrowLeft, ArrowRight, Loader2, Lock, MonitorCheck, ShieldCheck, User } from "lucide-react";
+import { API_BASE, api, setToken, type Identity, type Session } from "@/lib/api";
 import { Button, Input, Logo, ThemeToggle } from "@/components/ui";
 import { Aurora, Orb, Tilt } from "@/components/fx";
 
@@ -13,7 +13,34 @@ export default function LoginPage() {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [session, setSession] = useState<Session | null>(null);
-  useEffect(() => { api<Session>("/api/auth/session").then(setSession).catch(() => {}); }, []);
+  const [sso, setSso] = useState<{ state: "idle" | "trying" | "failed"; msg?: string }>({ state: "idle" });
+
+  function finish(r: { token: string; user: Identity }, isRequired: boolean) {
+    setToken(r.token);
+    const next = new URLSearchParams(location.search).get("next");
+    const safe = next && next.startsWith("/") && !next.startsWith("//") ? next : null;   // fără redirecționări externe
+    router.push(safe && !(safe.startsWith("/admin") && r.user.role !== "admin") ? safe : r.user.role === "admin" && !isRequired ? "/admin" : "/");
+  }
+
+  /** Login automat cu contul Windows: browserul răspunde singur la „WWW-Authenticate: Negotiate” cu tichetul Kerberos. */
+  async function trySso(isRequired: boolean) {
+    setSso({ state: "trying" });
+    try {
+      const res = await fetch(`${API_BASE}/api/auth/sso`, { credentials: "include" });
+      const j = await res.json().catch(() => ({}));
+      if (res.ok) return finish(j, isRequired);
+      setSso({ state: "failed", msg: res.status === 401 ? "Calculatorul nu a trimis un tichet Kerberos (nu e în domeniu sau adresa nu e în zona Intranet)." : j.detail });
+    } catch {
+      setSso({ state: "failed", msg: "Serverul nu răspunde." });
+    }
+  }
+
+  useEffect(() => {
+    api<Session>("/api/auth/session").then((s) => {
+      setSession(s);
+      if (s.sso_enabled && !new URLSearchParams(location.search).has("manual")) trySso(s.auth_mode === "ldap");
+    }).catch(() => {});
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const ldap = !!session?.ldap_enabled;
   const required = session?.auth_mode === "ldap";
   const [error, setError] = useState("");
@@ -25,10 +52,7 @@ export default function LoginPage() {
     setError("");
     try {
       const r = await api<{ token: string; user: Identity }>("/api/auth/login", { method: "POST", json: { username, password } });
-      setToken(r.token);
-      const next = new URLSearchParams(location.search).get("next");
-      const safe = next && next.startsWith("/") && !next.startsWith("//") ? next : null;   // fără redirecționări externe
-      router.push(safe && !(safe.startsWith("/admin") && r.user.role !== "admin") ? safe : r.user.role === "admin" && !required ? "/admin" : "/");
+      finish(r, required);
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -62,7 +86,21 @@ export default function LoginPage() {
             </p>
           </div>
           <Tilt max={4} className="glass-strong rounded-2xl shadow-pop">
+            {sso.state === "trying" ? (
+              <div className="flex flex-col items-center gap-3 p-10 text-center">
+                <Loader2 className="size-7 animate-spin text-brand" />
+                <div className="font-semibold">Te autentificăm cu contul Windows…</div>
+                <p className="text-[12.5px] text-fg-3">Fără parolă, folosind sesiunea din domeniu.</p>
+              </div>
+            ) : (
             <form onSubmit={submit} className="p-7">
+              {sso.state === "failed" && (
+                <div className="mb-5 rounded-xl border border-warn/30 bg-warn/10 px-3.5 py-2.5 text-[12.5px] text-fg-2">
+                  <div className="flex items-center gap-1.5 font-semibold text-warn"><MonitorCheck className="size-4" /> Autentificarea automată nu a reușit</div>
+                  <p className="mt-0.5">{sso.msg} Folosește utilizatorul și parola.</p>
+                  <button type="button" onClick={() => trySso(required)} className="mt-1 font-medium text-brand hover:underline">Reîncearcă automat</button>
+                </div>
+              )}
               {ldap && (
                 <>
                   <label className="mb-1.5 block text-[13px] font-medium">Utilizator</label>
@@ -86,6 +124,7 @@ export default function LoginPage() {
               </div>
               {ldap && <p className="mt-3 text-center text-[11.5px] text-fg-3">Acces de urgență: utilizator <code className="font-mono text-fg-2">admin</code> + parola locală.</p>}
             </form>
+            )}
           </Tilt>
           {!required && (
             <Link href="/" className="mt-6 flex items-center justify-center gap-1.5 text-[13px] text-fg-2 hover:text-fg">

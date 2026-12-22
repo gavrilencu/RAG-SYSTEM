@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import {
-  CheckCircle2, Crown, Globe2, KeyRound, Loader2, LockKeyhole, Network, PlugZap, Search, ShieldCheck, UserCheck, UsersRound, XCircle,
+  CheckCircle2, MonitorCheck, Crown, Globe2, KeyRound, Loader2, LockKeyhole, Network, PlugZap, Search, ShieldCheck, UserCheck, UsersRound, XCircle,
 } from "lucide-react";
 import { api, fmtTime, type AccessPolicy, type GroupRef, type KnownUser, type LdapConfig, type LdapUser } from "@/lib/api";
 import { PageTitle } from "@/components/admin/AdminShell";
@@ -100,6 +100,9 @@ export default function AccessPage() {
       <div className="mt-4 grid gap-4 xl:grid-cols-5">
         <LdapCard cfg={ldap} setCfg={setLdap} presets={presets} onSaved={load} />
         <CheckUser />
+      </div>
+      <div className="mt-4">
+        <SsoCard />
       </div>
 
       {/* ---------- Utilizatori autentificați ---------- */}
@@ -240,6 +243,51 @@ function LdapCard({ cfg, setCfg, presets, onSaved }: { cfg: LdapConfig; setCfg: 
 }
 
 // ---------- Verificare acces utilizator ----------
+type SsoStatus = { enabled: boolean; hostname: string; realm: string; keytab: string; keytab_found: boolean; library: boolean; spn: string };
+
+/** Starea login-ului automat cu contul Windows (Kerberos) + pașii pentru echipa IT. */
+function SsoCard() {
+  const [st, setSt] = useState<SsoStatus | null>(null);
+  useEffect(() => { api<SsoStatus>("/api/admin/sso").then(setSt).catch(() => {}); }, []);
+  if (!st) return null;
+  const host = st.hostname || "rag.companie.local", realm = st.realm || "COMPANIE.LOCAL";
+  const rows: [string, boolean, string][] = [
+    ["Activat (RAG_SSO_ENABLED)", st.enabled, st.enabled ? "da" : "nu — setează RAG_SSO_ENABLED=1"],
+    ["Bibliotecă Kerberos (GSSAPI/SSPI)", st.library, st.library ? "instalată" : "lipsește (pyspnego)"],
+    ["Keytab", st.keytab_found, st.keytab_found ? st.keytab : `nu există: ${st.keytab || "KRB5_KTNAME nesetat"}`],
+    ["SPN / realm", !!(st.hostname && st.realm), `${st.spn || "HTTP/<RAG_HOSTNAME>"} · ${st.realm || "RAG_SSO_REALM nesetat"}`],
+  ];
+  const ready = rows.every((r) => r[1]);
+  return (
+    <Card>
+      <CardHeader icon={<MonitorCheck className="size-4" />} title="Login automat cu contul Windows (Kerberos)"
+        desc="Utilizatorii din domeniu intră fără parolă. Necesită conexiunea LDAP (pentru grupe) și HTTPS." action={<Badge tone={ready ? "ok" : "warn"}>{ready ? "Funcțional" : "Neconfigurat"}</Badge>} />
+      <div className="grid gap-5 p-5 lg:grid-cols-2">
+        <div className="space-y-2 text-[13px]">
+          {rows.map(([label, ok, detail]) => (
+            <div key={label} className="flex items-start gap-2">
+              {ok ? <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-ok" /> : <XCircle className="mt-0.5 size-4 shrink-0 text-warn" />}
+              <div><span className="font-medium">{label}</span> <span className="text-fg-3">— {detail}</span></div>
+            </div>
+          ))}
+        </div>
+        <div className="text-[12.5px] text-fg-2">
+          <div className="mb-1.5 font-semibold text-fg">Pașii pentru echipa IT</div>
+          <ol className="list-decimal space-y-1 pl-5">
+            <li>Înregistrare DNS (A) pentru <code className="font-mono">{host}</code> și certificat HTTPS pentru acest nume.</li>
+            <li>Cont de serviciu în AD (ex. <code className="font-mono">svc-rag</code>) și keytab-ul pentru SPN:
+              <pre className="mt-1 overflow-x-auto rounded-lg bg-surface-2/70 p-2.5 font-mono text-[11px]">{`ktpass /princ HTTP/${host}@${realm} /mapuser COMPANIE\\svc-rag ^
+  /crypto AES256-SHA1 /ptype KRB5_NT_PRINCIPAL /pass * /out rag.keytab`}</pre>
+            </li>
+            <li>Keytab-ul în <code className="font-mono">kerberos/rag.keytab</code> pe server; în <code className="font-mono">.env</code>: <code className="font-mono">RAG_SSO_ENABLED=1</code>, <code className="font-mono">RAG_SSO_REALM={realm}</code>.</li>
+            <li>GPO pentru browsere: <code className="font-mono">https://{host}</code> în zona <b>Local Intranet</b> (Edge/Chrome: <code className="font-mono">AuthServerAllowlist</code>).</li>
+          </ol>
+        </div>
+      </div>
+    </Card>
+  );
+}
+
 function CheckUser() {
   const [q, setQ] = useState("");
   const [found, setFound] = useState<LdapUser[]>([]);

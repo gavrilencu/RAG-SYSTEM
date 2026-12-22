@@ -2,7 +2,8 @@
 #  Knowledge Assistant — stack complet (Ollama + backend + frontend)
 #
 #  Pornire:   docker compose up -d --build
-#  Aplicație: http://<server>:3000      API: http://<server>:8000/docs
+#  Aplicație: https://<RAG_HOSTNAME>/   (HTTP este redirecționat automat spre HTTPS)
+#  Certificat: vezi certs/README.md      Login automat (Kerberos): vezi README → „Login automat cu contul Windows”
 #
 #  GPU: necesită driver NVIDIA + NVIDIA Container Toolkit pe host.
 #  Fără GPU: șterge blocurile „deploy:” și construiește backend-ul cu
@@ -60,27 +61,48 @@ services:
     environment:
       OLLAMA_HOST: http://ollama:11434
       RAG_ADMIN_PASSWORD: ${RAG_ADMIN_PASSWORD:-admin}   # parola inițială a contului local admin
+      RAG_TRUSTED_PROXIES: "*"             # IP-ul real al clientului vine de la Caddy (backend-ul nu e expus direct)
+      # Login automat cu contul Windows (Kerberos) — opțional
+      RAG_SSO_ENABLED: ${RAG_SSO_ENABLED:-0}
+      RAG_SSO_HOSTNAME: ${RAG_HOSTNAME:-localhost}
+      RAG_SSO_REALM: ${RAG_SSO_REALM:-}
+      KRB5_KTNAME: /etc/rag/rag.keytab
     volumes:
       - rag-data:/data                     # index, setări, documente, jurnale, secret.key
       - rag-models:/models                 # reranker (HuggingFace) + modele OCR
+      - ./kerberos:/etc/rag:ro             # rag.keytab (+ opțional krb5.conf) — doar pentru login automat
       # foldere locale/UNC ca sursă de documente: montează-le aici și folosește calea din container, ex.:
       # - /mnt/documente:/sources/documente:ro
-    ports:
-      - "8000:8000"
 
   frontend:
     build:
       context: ./frontend
       args:
-        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-}
+        NEXT_PUBLIC_API_URL: "/"            # aceeași adresă (API prin Caddy, /api/*)
     restart: unless-stopped
     depends_on:
       backend:
         condition: service_healthy
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      - frontend
+      - backend
+    environment:
+      RAG_HOSTNAME: ${RAG_HOSTNAME:-localhost}
+      TLS: ${TLS:-internal}                # „internal” până primești certificatul de la CA-ul intern
+    volumes:
+      - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./certs:/certs:ro
+      - caddy-data:/data
     ports:
-      - "3000:3000"
+      - "80:80"
+      - "443:443"
 
 volumes:
   ollama:
   rag-data:
   rag-models:
+  caddy-data:

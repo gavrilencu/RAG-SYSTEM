@@ -15,5 +15,8 @@ ldap3
 cryptography
 transformers
 easyocr
+pyspnego[kerberos]
 # PyTorch cu CUDA (GPU) se instalează separat, vezi README:
 #   pip install torch torchvision --index-url https://download.pytorch.org/whl/cu130
+psutil
+nvidia-ml-py
