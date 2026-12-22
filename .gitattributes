@@ -1,0 +1,5 @@
+# Scripturile shell trebuie să rămână cu terminații LF (altfel nu rulează pe macOS/Linux)
+*.command text eol=lf
+*.sh      text eol=lf
+Caddyfile text eol=lf
+Dockerfile text eol=lf

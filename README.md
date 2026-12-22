@@ -58,6 +58,25 @@ Când frontend-ul nu e pe aceeași mașină cu backend-ul, setează `NEXT_PUBLIC
   - promptul de sistem și parola.
 - Setările se aplică imediat. Dacă schimbi modelul de embedding sau fragmentarea, documentele se reindexează automat.
 
+## Pornire pe macOS
+
+Pornești aplicația cu dublu-click pe **`start.command`** în Finder sau cu `./start.command` în Terminal.
+
+Ce face scriptul:
+- verifică dacă există Python 3.12+, Node.js și Ollama;
+- pornește Ollama și descarcă modelele, dacă lipsesc;
+- la prima rulare instalează dependențele;
+- construiește interfața doar când s-a modificat ceva;
+- pornește backend-ul (`:8000`) și frontend-ul (`:3000`) și deschide browserul.
+
+Oprești totul cu **Ctrl+C**. Jurnalele sunt în `logs/`.
+
+Cerințe, instalate cu Homebrew: `brew install python@3.12 node ollama`.
+
+Pe Mac nu există CUDA, așa că reranker-ul GPU se dezactivează automat și OCR-ul rulează pe procesor, mai lent. Login-ul automat Windows (Kerberos) e destinat serverului Linux.
+
+Dacă macOS blochează scriptul la primul dublu-click, ai două variante: click dreapta → *Open*, sau `xattr -d com.apple.quarantine start.command`.
+
 ## Rulare cu Docker (recomandat pentru server)
 
 ```bash
