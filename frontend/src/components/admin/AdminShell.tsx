@@ -5,7 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { Activity, AlertTriangle, Boxes, Cloud, DatabaseBackup, FileStack, FolderTree, LayoutDashboard, Library, LogOut, Menu, MessageSquareText, SlidersHorizontal, UsersRound } from "lucide-react";
 import { ApiError, api, getToken, setToken, type Health, type LibraryMe, type Session } from "@/lib/api";
-import { Logo, StatusDot, ThemeToggle, cx } from "@/components/ui";
+import { Brand, StatusDot, ThemeToggle, cx } from "@/components/ui";
 
 const NAV = [
   { href: "/admin", label: "Dashboard", icon: LayoutDashboard, group: "General" },
@@ -86,8 +86,7 @@ export default function AdminShell({ children }: { children: ReactNode }) {
   const sidebar = (
     <aside className={cx("fixed inset-y-0 left-0 z-40 flex w-60 flex-col border-r border-line bg-surface transition-transform lg:static lg:translate-x-0", menu ? "translate-x-0" : "-translate-x-full")}>
       <div className="flex h-14 shrink-0 items-center gap-2.5 border-b border-line px-4">
-        <Logo size={28} />
-        <span className="truncate text-[14px] font-semibold">Knowledge Assistant</span>
+        <Brand />
       </div>
       <nav className="flex-1 overflow-y-auto px-2 py-3">
         {groups.map((g) => (

@@ -16,7 +16,7 @@ os.environ.setdefault("RAG_DATA_DIR", tempfile.gettempdir())     # config nu tre
 
 def main():
     from backup import decrypt_file
-    ap = argparse.ArgumentParser(description="Restaurare backup Knowledge Assistant")
+    ap = argparse.ArgumentParser(description="Restaurare backup OTP Insight")
     ap.add_argument("--file", help="fișier .tar.gz.enc local")
     ap.add_argument("--bucket"); ap.add_argument("--endpoint", default=""); ap.add_argument("--region", default="us-east-1")
     ap.add_argument("--prefix", default="rag-backup/"); ap.add_argument("--key", help="cheia exactă a obiectului din S3")

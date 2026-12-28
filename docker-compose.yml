@@ -1,5 +1,5 @@
 # ============================================================
-#  Knowledge Assistant — stack complet (Ollama + backend + frontend)
+#  OTP Insight — stack complet (Ollama + backend + frontend)
 #
 #  Pornire:   docker compose up -d --build
 #  Aplicație: https://<RAG_HOSTNAME>/   (HTTP este redirecționat automat spre HTTPS)

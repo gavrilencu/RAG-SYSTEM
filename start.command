@@ -1,6 +1,6 @@
 #!/bin/bash
 # ============================================================
-#  Knowledge Assistant — pornire pe macOS
+#  OTP Insight — pornire pe macOS
 #  Dublu-click în Finder sau, din Terminal:  ./start.command
 #  Oprire: Ctrl+C în această fereastră (oprește backend-ul și frontend-ul).
 # ============================================================
@@ -16,7 +16,7 @@ bold() { printf "\033[1m%s\033[0m\n" "$1"; }
 ok()   { printf "  \033[32m✔\033[0m %s\n" "$1"; }
 fail() { printf "  \033[31m✘ %s\033[0m\n" "$1"; echo; read -r -p "Apasă Enter pentru a închide…" _; exit 1; }
 
-bold "Knowledge Assistant — pornire"
+bold "OTP Insight — pornire"
 
 # ---------- 1) cerințe ----------
 PY=""

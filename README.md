@@ -1,4 +1,6 @@
-# Knowledge Assistant — RAG enterprise local
+# OTP Insight — asistentul de cunoștințe OTP Bank
+
+> **Logo:** fișierele oficiale OTP Bank (`logo.svg`, `favicon.svg`) se pun în [frontend/public/brand/](frontend/public/brand/README.md); apar automat în antet, consolă, login și în tab-ul browserului.
 
 Asistent pentru documente interne. Rulează integral local, cu Ollama, fără să trimită date în afara serverului.
 

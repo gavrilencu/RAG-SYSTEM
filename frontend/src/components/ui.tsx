@@ -168,6 +168,22 @@ export function Logo({ size = 32 }: { size?: number }) {
   );
 }
 
+/** Marca aplicației: logoul oficial din public/brand/ (dacă există) + numele produsului. */
+export const PRODUCT = "OTP Insight";
+const LOGO_FILES = ["/brand/logo.svg", "/brand/logo.png"];
+export function Brand({ size = 28 }: { size?: number }) {
+  const [i, setI] = useState(0);
+  return (
+    <div className="flex min-w-0 items-center gap-2.5">
+      {i < LOGO_FILES.length
+        // eslint-disable-next-line @next/next/no-img-element
+        ? <img src={LOGO_FILES[i]} alt="OTP Bank" style={{ height: size }} className="w-auto shrink-0 dark:rounded-sm dark:bg-white dark:px-1" onError={() => setI(i + 1)} />
+        : <Logo size={size} />}
+      <span className="truncate text-[14px] font-semibold">{PRODUCT}</span>
+    </div>
+  );
+}
+
 // ---------- Theme ----------
 export function ThemeToggle() {
   // Fără stare React: iconița e aleasă prin CSS după clasa .dark de pe <html>.

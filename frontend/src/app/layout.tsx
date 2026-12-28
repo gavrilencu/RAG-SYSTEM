@@ -6,8 +6,9 @@ const plexSans = IBM_Plex_Sans({ variable: "--font-plex-sans", subsets: ["latin"
 const plexMono = IBM_Plex_Mono({ variable: "--font-plex-mono", subsets: ["latin"], weight: ["400", "500"] });
 
 export const metadata: Metadata = {
-  title: "Knowledge Assistant",
-  description: "Asistent pentru documentele interne.",
+  title: "OTP Insight",
+  description: "Asistentul de cunoștințe OTP Bank.",
+  icons: { icon: [{ url: "/brand/favicon.svg", type: "image/svg+xml" }, { url: "/brand/favicon.png", type: "image/png" }] },
 };
 
 // Aplică tema înainte de primul paint (fără flash).

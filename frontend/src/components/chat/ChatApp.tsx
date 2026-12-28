@@ -6,7 +6,7 @@ import {
   ArrowUp, Brain, Check, ChevronDown, Clock, Copy, CornerDownRight, Gauge, Library, LogOut, Menu, Plus, RotateCcw, Search, Settings2, Square, Trash2, Zap,
 } from "lucide-react";
 import { api, goToLogin, setToken, streamNdjson, fmtMs, type ChatEvent, type Health, type PublicConfig, type Session, type Source } from "@/lib/api";
-import { Logo, StatusDot, ThemeToggle, cx } from "@/components/ui";
+import { Brand, StatusDot, ThemeToggle, cx } from "@/components/ui";
 import { Markdown } from "./Markdown";
 import SourceViewer from "@/components/viewer/SourceViewer";
 import { SourcesUsed } from "./SourcesUsed";
@@ -185,8 +185,7 @@ export default function ChatApp() {
       <aside className={cx("fixed inset-y-0 left-0 z-40 flex w-[264px] flex-col border-r border-line bg-surface transition-transform lg:static lg:translate-x-0",
         sidebar ? "translate-x-0" : "-translate-x-full")}>
         <div className="flex h-14 shrink-0 items-center gap-2.5 border-b border-line px-4">
-          <Logo size={28} />
-          <span className="truncate text-[14px] font-semibold">Knowledge Assistant</span>
+          <Brand />
         </div>
         <div className="p-3">
           <button onClick={() => { newChat(); setSidebar(false); }}

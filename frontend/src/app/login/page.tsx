@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { ArrowLeft, Loader2 } from "lucide-react";
 import { API_BASE, api, setToken, type Identity, type Session } from "@/lib/api";
-import { Button, Field, Input, Logo, ThemeToggle } from "@/components/ui";
+import { Brand, Button, Field, Input, ThemeToggle } from "@/components/ui";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -62,8 +62,7 @@ export default function LoginPage() {
   return (
     <div className="flex h-full flex-col overflow-y-auto bg-bg">
       <header className="flex h-14 shrink-0 items-center gap-2.5 border-b border-line bg-surface px-4 sm:px-6">
-        <Logo size={28} />
-        <span className="flex-1 truncate text-[14px] font-semibold">Knowledge Assistant</span>
+        <div className="min-w-0 flex-1"><Brand /></div>
         <ThemeToggle />
       </header>
 
