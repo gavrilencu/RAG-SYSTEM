@@ -4,7 +4,7 @@ Roluri într-un spațiu (pe grupe LDAP):  cititor (gol = toți) · contributor (
 Fluxul unei versiuni:  în așteptare -> aprobată (activă) | respinsă ;  aprobată -> înlocuită (de o versiune nouă) | retrasă
 Reguli:
   - doar versiunea activă, aprobată și în perioada de valabilitate este folosită în răspunsuri;
-  - nimeni nu își aprobă propriul document (principiul celor 4 ochi);
+  - nimeni nu își aprobă propriul document (principiul celor 4 ochi) — excepție: administratorul local (contul de urgență);
   - versiunile vechi rămân în istoric (audit), dar ies din căutare.
 Fișierele: data/library/<id-versiune>/<nume>;  identificator în index: lib:<id-versiune>/<nume>."""
 from __future__ import annotations
@@ -245,8 +245,11 @@ def approve(ident: dict, vid: str, comment: str = "", valid_from: str | None = N
         raise LibraryError("Nu ești validator în acest spațiu", 403)
     if v["status"] != "pending":
         raise LibraryError("Versiunea nu mai este în așteptare")
-    if v["uploaded_by"] == ident.get("username"):
+    own = v["uploaded_by"] == ident.get("username")
+    if own and ident.get("source") != "local":
         raise LibraryError("Nu poți valida un document încărcat de tine (principiul celor 4 ochi). Cere unui alt validator.", 403)
+    if own:
+        comment = ("autoaprobat de administratorul local" + (f" — {comment}" if comment else ""))
     vf = _check_date(valid_from) if valid_from is not None else v["valid_from"]
     vu = _check_date(valid_until) if valid_until is not None else v["valid_until"]
     if vf and vu and vu < vf:

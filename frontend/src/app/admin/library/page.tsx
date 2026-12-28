@@ -248,9 +248,9 @@ function UploadDialog({ spaces, doc, onClose, onDone }: { spaces: Space[]; doc?:
 // ---------------------------------------------------------------- detaliu
 function DocDrawer({ id, onClose, onChanged, onNewVersion }: { id: string; onClose: () => void; onChanged: () => void; onNewVersion: (d: LibDoc) => void }) {
   const [d, setD] = useState<LibDocDetail | null>(null);
-  const [me, setMe] = useState<string>("");
+  const [me, setMe] = useState<{ username: string; local: boolean }>({ username: "", local: false });
   const load = useCallback(() => api<LibDocDetail>(`/api/library/documents/${id}`).then(setD).catch((e) => { toast(e.message, "err"); onClose(); }), [id, onClose]);
-  useEffect(() => { load(); api<{ user: { username: string } | null }>("/api/auth/session").then((s) => setMe(s.user?.username ?? "")).catch(() => {}); }, [load]);
+  useEffect(() => { load(); api<{ user: { username: string; source: string } | null }>("/api/auth/session").then((s) => setMe({ username: s.user?.username ?? "", local: s.user?.source === "local" })).catch(() => {}); }, [load]);
   const done = () => { load(); onChanged(); };
 
   return (
@@ -267,7 +267,7 @@ function DocDrawer({ id, onClose, onChanged, onNewVersion }: { id: string; onClo
           <div className="flex flex-1 items-center justify-center text-fg-3"><Loader2 className="size-5 animate-spin" /></div>
         ) : (
           <div className="flex-1 space-y-5 overflow-y-auto p-5">
-            {d.pending && <PendingBox v={d.pending} canValidate={d.can_validate} mine={d.pending.uploaded_by === me} onDone={done} />}
+            {d.pending && <PendingBox v={d.pending} canValidate={d.can_validate} mine={d.pending.uploaded_by === me.username} selfApprove={me.local} onDone={done} />}
             {d.current && <CurrentBox d={d} onDone={done} />}
             {d.can_upload && d.current && !d.pending && (
               <Button className="w-full" onClick={() => { onNewVersion(d); onClose(); }}><Upload className="size-4" /> Versiune nouă</Button>
@@ -313,7 +313,7 @@ function DocDrawer({ id, onClose, onChanged, onNewVersion }: { id: string; onClo
   );
 }
 
-function PendingBox({ v, canValidate, mine, onDone }: { v: LibVersion; canValidate: boolean; mine: boolean; onDone: () => void }) {
+function PendingBox({ v, canValidate, mine, selfApprove, onDone }: { v: LibVersion; canValidate: boolean; mine: boolean; selfApprove: boolean; onDone: () => void }) {
   const [comment, setComment] = useState("");
   const [from, setFrom] = useState(v.valid_from ?? "");
   const [until, setUntil] = useState(v.valid_until ?? "");
@@ -340,7 +340,7 @@ function PendingBox({ v, canValidate, mine, onDone }: { v: LibVersion; canValida
         <dt className="text-fg-3">Trimis de</dt><dd>{v.uploaded_by_name || v.uploaded_by} · {fmtTime(v.uploaded_at)}</dd>
         {v.note && <><dt className="text-fg-3">Notă</dt><dd className="text-fg-2">{v.note}</dd></>}
       </dl>
-      {canValidate && !mine && (
+      {canValidate && (!mine || selfApprove) && (
         <div className="space-y-3 border-t border-line px-4 py-3">
           <div className="grid grid-cols-2 gap-3">
             <Field label="Valabil de la"><Input type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></Field>
@@ -353,7 +353,7 @@ function PendingBox({ v, canValidate, mine, onDone }: { v: LibVersion; canValida
           </div>
         </div>
       )}
-      {canValidate && mine && (
+      {canValidate && mine && !selfApprove && (
         <p className="flex items-center gap-1.5 border-t border-line px-4 py-3 text-[13px] text-fg-2">Necesită aprobarea altui validator <Hint text="Principiul celor 4 ochi: nimeni nu își aprobă propriul document." /></p>
       )}
       {mine && (
