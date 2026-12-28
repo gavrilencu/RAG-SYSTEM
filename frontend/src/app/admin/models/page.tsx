@@ -2,9 +2,10 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { Download, Plus, Power, PowerOff, Trash2 } from "lucide-react";
-import { api, fmtBytes, streamNdjson, type LlmHost, type ModelInfo, type Settings } from "@/lib/api";
+import { api, fmtBytes, streamNdjson, type LlmHost, type LlmServer, type ModelInfo, type Settings } from "@/lib/api";
 import { PageTitle } from "@/components/admin/AdminShell";
-import { Badge, Button, Card, CardFooter, CardHeader, Field, Input, Select, SettingRow, Switch, toast } from "@/components/ui";
+import { Load } from "@/components/admin/Load";
+import { Badge, Button, Card, CardFooter, CardHeader, Field, Input, Select, SettingRow, Switch, cx, toast } from "@/components/ui";
 
 const SUGGEST = ["qwen3.5:4b", "qwen3.5:9b", "llama3.2:3b", "gemma3:4b", "mistral:7b", "nomic-embed-text", "bge-m3"];
 
@@ -193,12 +194,13 @@ export default function ModelsPage() {
   );
 }
 
-/** Serverele Ollama (ex. două Mac-uri): întrebările sunt distribuite pe serverul cel mai liber; un server căzut e ocolit automat. */
+/** Serverele Ollama: fiecare cu rolurile lui (chat / embedding), model de chat propriu și capacitate; starea și încărcarea live. */
 function AiServers() {
   const [hosts, setHosts] = useState<LlmHost[]>([]);
-  const [urls, setUrls] = useState<string[]>([]);
+  const [servers, setServers] = useState<LlmServer[]>([]);
   const [parallel, setParallel] = useState(1);
   const [queue, setQueue] = useState(0);
+  const [globalModel, setGlobalModel] = useState("");
   const [saved, setSaved] = useState("");
   const [newUrl, setNewUrl] = useState("");
   const [tests, setTests] = useState<Record<string, { ok: boolean; error?: string; tokens_per_sec?: number | null; load_and_reply_s?: number }>>({});
@@ -206,53 +208,84 @@ function AiServers() {
 
   const load = useCallback(async (initial = false) => {
     try {
-      const r = await api<{ hosts: LlmHost[]; parallel: number; queue: number }>("/api/admin/llm");
-      setHosts(r.hosts); setQueue(r.queue);
-      if (initial) { setUrls(r.hosts.map((h) => h.url)); setParallel(r.parallel); setSaved(JSON.stringify([r.hosts.map((h) => h.url), r.parallel])); }
+      const r = await api<{ hosts: LlmHost[]; servers: LlmServer[]; parallel: number; queue: number; chat_model: string }>("/api/admin/llm");
+      setHosts(r.hosts); setQueue(r.queue); setGlobalModel(r.chat_model);
+      if (initial) { setServers(r.servers); setParallel(r.parallel); setSaved(JSON.stringify([r.servers, r.parallel])); }
     } catch (e) { toast((e as Error).message, "err"); }
   }, []);
   useEffect(() => { const f = setTimeout(() => load(true), 0); const t = setInterval(() => load(false), 5000); return () => { clearTimeout(f); clearInterval(t); }; }, [load]);
 
-  const dirty = JSON.stringify([urls, parallel]) !== saved;
+  const dirty = JSON.stringify([servers, parallel]) !== saved;
   const byUrl = Object.fromEntries(hosts.map((h) => [h.url, h]));
+  const upd = (url: string, patch: Partial<LlmServer>) => setServers(servers.map((x) => (x.url === url ? { ...x, ...patch } : x)));
 
-  async function test(url: string) {
-    setBusy(url);
-    try { const r = await api<{ ok: boolean; error?: string }>("/api/admin/llm/test", { method: "POST", json: { url } }); setTests((t) => ({ ...t, [url]: r })); }
-    catch (e) { setTests((t) => ({ ...t, [url]: { ok: false, error: (e as Error).message } })); }
+  async function test(x: LlmServer) {
+    setBusy(x.url);
+    try {
+      const r = await api<{ ok: boolean; error?: string }>("/api/admin/llm/test", { method: "POST", json: { url: x.url, chat_model: x.chat_model, chat: x.chat } });
+      setTests((t) => ({ ...t, [x.url]: r }));
+    } catch (e) { setTests((t) => ({ ...t, [x.url]: { ok: false, error: (e as Error).message } })); }
     setBusy("");
   }
   async function save() {
+    if (!servers.some((x) => x.chat)) { toast("Cel puțin un server trebuie să răspundă la întrebări (rolul Chat).", "err"); return; }
+    if (!servers.some((x) => x.embed)) { toast("Cel puțin un server trebuie să calculeze embedding-uri.", "err"); return; }
     setBusy("save");
     try {
-      await api("/api/admin/settings", { method: "PUT", json: { llm_hosts: urls, llm_parallel: parallel } });
-      setSaved(JSON.stringify([urls, parallel]));
-      toast("Serverele AI au fost salvate. Modelul se încarcă pe fiecare server.");
+      await api("/api/admin/settings", { method: "PUT", json: { llm_servers: servers, llm_hosts: [], llm_parallel: parallel } });
+      setSaved(JSON.stringify([servers, parallel]));
+      toast("Serverele AI au fost salvate. Modelele se încarcă pe fiecare server.");
       load(false);
     } catch (e) { toast((e as Error).message, "err"); }
     setBusy("");
   }
+  const add = () => {
+    const u = newUrl.trim().replace(/\/$/, "");
+    if (u && !servers.some((x) => x.url === u)) setServers([...servers, { url: u, name: "", chat: true, embed: true, chat_model: "", parallel: 0 }]);
+    setNewUrl("");
+  };
 
   return (
     <Card className="mb-4">
-      <CardHeader title="Servere AI" hint="Fiecare întrebare merge la serverul cel mai liber; un server indisponibil e ocolit automat."
+      <CardHeader title="Servere AI" hint="Fiecare întrebare merge la serverul de chat cel mai liber; un server indisponibil e ocolit automat. Modelul de embedding e comun (indexul depinde de el)."
         action={<Badge tone={queue ? "warn" : "ok"}>{queue ? `${queue} în așteptare` : "Fără coadă"}</Badge>} />
       <div className="overflow-x-auto">
         <table className="data-table">
-          <thead><tr><th>Server</th><th>Stare</th><th>Încărcare</th><th>Test</th><th className="num">Acțiuni</th></tr></thead>
+          <thead>
+            <tr><th>Server</th><th>Chat</th><th>Embedding</th><th>Model de chat</th><th>Simultan</th><th>Stare</th><th>Încărcare</th><th className="num">VRAM</th><th className="num">Acțiuni</th></tr>
+          </thead>
           <tbody>
-            {urls.map((u) => {
-              const h = byUrl[u]; const t = tests[u];
+            {servers.map((x) => {
+              const h = byUrl[x.url]; const t = tests[x.url];
+              const models = h?.models ?? [];
               return (
-                <tr key={u}>
-                  <td className="font-mono text-[12.5px]">{u}</td>
-                  <td>{!h ? <Badge>Nesalvat</Badge> : !h.up ? <Badge tone="err">Indisponibil</Badge> : !h.has_chat_model ? <Badge tone="err">Lipsește modelul</Badge> : <Badge tone="ok">Activ</Badge>}</td>
-                  <td className="text-fg-2">{h?.up ? `${h.active}/${h.capacity} · ${h.served} răspunsuri${h.avg_ms ? ` · ${(h.avg_ms / 1000).toFixed(1)} s` : ""}` : <span className="text-fg-3">{h?.last_error || "—"}</span>}</td>
-                  <td className="max-w-[260px] truncate">{t ? <span className={t.ok ? "text-ok" : "text-err"}>{t.ok ? `${t.tokens_per_sec ?? "?"} tok/s` : t.error}</span> : <span className="text-fg-3">—</span>}</td>
+                <tr key={x.url}>
+                  <td className="min-w-[220px]">
+                    <Input value={x.name} onChange={(e) => upd(x.url, { name: e.target.value })} placeholder="Nume (ex. Mac 1)" className="h-8 text-[13px]" />
+                    <div className="mt-1 truncate font-mono text-[11.5px] text-fg-3" title={x.url}>{x.url}{h?.version && <> · v{h.version}</>}</div>
+                  </td>
+                  <td><input type="checkbox" checked={x.chat} onChange={(e) => upd(x.url, { chat: e.target.checked })} className="size-4 accent-[var(--brand)]" /></td>
+                  <td><input type="checkbox" checked={x.embed} onChange={(e) => upd(x.url, { embed: e.target.checked })} className="size-4 accent-[var(--brand)]" /></td>
+                  <td className="min-w-[200px]">
+                    <Select value={x.chat_model} disabled={!x.chat} onChange={(e) => upd(x.url, { chat_model: e.target.value })} className="h-8 text-[13px]">
+                      <option value="">Global ({globalModel})</option>
+                      {models.filter((m) => !/embed|bge|minilm|e5-/i.test(m)).map((m) => <option key={m} value={m}>{m}</option>)}
+                      {x.chat_model && !models.includes(x.chat_model) && <option value={x.chat_model}>{x.chat_model}</option>}
+                    </Select>
+                    {h?.reachable && x.chat && !h.has_chat_model && <div className="mt-1 text-[11.5px] text-err">Modelul lipsește pe server</div>}
+                    {h?.reachable && x.embed && !h.has_embed_model && <div className="mt-1 text-[11.5px] text-err">Lipsește modelul de embedding</div>}
+                  </td>
+                  <td className="w-24"><Input type="number" min={0} max={16} value={x.parallel || ""} placeholder={String(parallel)} onChange={(e) => upd(x.url, { parallel: Math.max(0, +e.target.value || 0) })} className="h-8 text-[13px]" /></td>
+                  <td>
+                    {!h ? <Badge>Nesalvat</Badge> : !h.up ? <span title={h.last_error}><Badge tone="err">Indisponibil</Badge></span> : <Badge tone="ok">Activ</Badge>}
+                    {t && <div className={cx("mt-1 max-w-[180px] truncate text-[11.5px]", t.ok ? "text-ok" : "text-err")} title={t.error}>{t.ok ? (t.tokens_per_sec ? `${t.tokens_per_sec} tok/s` : `OK · ${t.load_and_reply_s}s`) : t.error}</div>}
+                  </td>
+                  <td className="min-w-[120px]">{h?.up ? <Load active={h.active} capacity={h.capacity} /> : <span className="text-fg-3">—</span>}</td>
+                  <td className="num whitespace-nowrap" title={h?.loaded?.map((m) => `${m.name}: ${fmtBytes(m.vram)}`).join("\n")}>{h?.reachable ? fmtBytes(h.vram_used || 0) : "—"}</td>
                   <td>
                     <div className="flex justify-end gap-1">
-                      <Button size="sm" variant="ghost" loading={busy === u} onClick={() => test(u)}>Testează</Button>
-                      <Button size="sm" variant="ghost" disabled={urls.length === 1} className="hover:text-err" onClick={() => setUrls(urls.filter((x) => x !== u))} title="Elimină"><Trash2 className="size-3.5" /></Button>
+                      <Button size="sm" variant="ghost" loading={busy === x.url} onClick={() => test(x)}>Testează</Button>
+                      <Button size="sm" variant="ghost" disabled={servers.length === 1} className="hover:text-err" onClick={() => setServers(servers.filter((y) => y.url !== x.url))} title="Elimină"><Trash2 className="size-3.5" /></Button>
                     </div>
                   </td>
                 </tr>
@@ -262,9 +295,9 @@ function AiServers() {
         </table>
       </div>
       <div className="grid gap-3 border-t border-line p-4 sm:grid-cols-[1fr_180px_auto_auto] sm:items-end">
-        <Field label="Server nou"><Input value={newUrl} onChange={(e) => setNewUrl(e.target.value)} placeholder="http://mac2.local:11434" className="font-mono text-[13px]" /></Field>
-        <Field label="Simultan / server" hint="Corespunde OLLAMA_NUM_PARALLEL pe fiecare server."><Input type="number" min={1} max={16} value={parallel} onChange={(e) => setParallel(Math.max(1, +e.target.value))} /></Field>
-        <Button onClick={() => { const u = newUrl.trim().replace(/\/$/, ""); if (u && !urls.includes(u)) setUrls([...urls, u]); setNewUrl(""); }} disabled={!newUrl.trim()}><Plus className="size-4" /> Adaugă</Button>
+        <Field label="Server nou"><Input value={newUrl} onChange={(e) => setNewUrl(e.target.value)} onKeyDown={(e) => e.key === "Enter" && add()} placeholder="http://mac2.local:11434" className="font-mono text-[13px]" /></Field>
+        <Field label="Simultan implicit" hint="Pentru serverele fără valoare proprie. Corespunde OLLAMA_NUM_PARALLEL."><Input type="number" min={1} max={16} value={parallel} onChange={(e) => setParallel(Math.max(1, +e.target.value))} /></Field>
+        <Button onClick={add} disabled={!newUrl.trim()}><Plus className="size-4" /> Adaugă</Button>
         <Button variant="primary" disabled={!dirty} loading={busy === "save"} onClick={save}>Salvează</Button>
       </div>
     </Card>

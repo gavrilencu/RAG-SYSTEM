@@ -3,7 +3,8 @@
 - fiecare server are un număr de „locuri” = câte răspunsuri generează simultan (OLLAMA_NUM_PARALLEL pe acel server);
 - o cerere nouă primește un loc pe serverul cu cele mai puține cereri active; dacă toate sunt ocupate, așteaptă
   la coadă, în ordinea sosirii (FIFO), și află poziția ei;
-- un server care nu răspunde e scos din rotație 30 s; cererea e reluată pe alt server (dacă nu a început răspunsul)."""
+- un server care nu răspunde e scos din rotație 30 s; cererea e reluată pe alt server (dacă nu a început răspunsul);
+- fiecare server are roluri (chat / embedding) și poate avea un model de chat propriu."""
 from __future__ import annotations
 
 import itertools, threading, time
@@ -25,6 +26,8 @@ class Host:
     def __init__(self, url: str):
         self.url = url
         self.client = ollama.Client(host=url)
+        self.probe = ollama.Client(host=url, timeout=5)      # pentru stare (nu blochează pagina dacă serverul nu răspunde)
+        self.cfg = config.LlmServer(url=url)
         self.active = 0
         self.served = 0
         self.errors = 0
@@ -36,6 +39,13 @@ class Host:
     def up(self) -> bool:
         return time.time() >= self.down_until
 
+    @property
+    def capacity(self) -> int:
+        return max(1, self.cfg.parallel or config.get().llm_parallel)
+
+    def model_for(self, default: str) -> str:
+        return self.cfg.chat_model or default
+
 
 _lock = threading.Condition()
 _hosts: dict[str, Host] = {}
@@ -43,33 +53,41 @@ _queue: list[int] = []                # bilete în așteptare (FIFO)
 _tickets = itertools.count(1)
 
 
-def _urls() -> list[str]:
+def _servers() -> list[config.LlmServer]:
     import os
     s = config.get()
-    return s.llm_hosts or [os.environ.get("OLLAMA_HOST", "http://127.0.0.1:11434")]
+    return s.llm_servers or [config.LlmServer(url=u) for u in s.llm_hosts] \
+        or [config.LlmServer(url=os.environ.get("OLLAMA_HOST", "http://127.0.0.1:11434"))]
 
 
 def hosts() -> list[Host]:
     """Serverele configurate (sincronizate cu setările)."""
-    urls = _urls()
+    servers = _servers()
+    urls = [x.url for x in servers]
     with _lock:
-        for u in urls:
-            _hosts.setdefault(u, Host(u))
+        for x in servers:
+            _hosts.setdefault(x.url, Host(x.url)).cfg = x
         for u in [u for u in _hosts if u not in urls]:
             del _hosts[u]
         return [_hosts[u] for u in urls]
+
+
+def chat_hosts() -> list[Host]:
+    hs = hosts()
+    return [h for h in hs if h.cfg.chat] or hs
+
+
+def embed_hosts() -> list[Host]:
+    hs = hosts()
+    return [h for h in hs if h.cfg.embed] or hs
 
 
 def primary() -> ollama.Client:
     return hosts()[0].client
 
 
-def _capacity() -> int:
-    return max(1, config.get().llm_parallel)
-
-
 def _free(hs: list[Host]) -> Host | None:
-    cand = [h for h in hs if h.up and h.active < _capacity()]
+    cand = [h for h in hs if h.up and h.active < h.capacity]
     return min(cand, key=lambda h: (h.active, h.served)) if cand else None
 
 
@@ -93,7 +111,7 @@ def position(ticket: int) -> int:
 
 def try_take(ticket: int, exclude: set[str] | None = None) -> Host | None:
     """Ia un loc dacă e rândul biletului și există un server liber; altfel None."""
-    hs = hosts()
+    hs = chat_hosts()
     with _lock:
         avail = [h for h in hs if not exclude or h.url not in exclude]
         if not any(h.up for h in avail):
@@ -182,7 +200,7 @@ def chat(**kw):
     while True:
         with slot(exclude=tried) as h:
             try:
-                return h.client.chat(**kw)
+                return h.client.chat(**{**kw, "model": h.model_for(kw["model"])})
             except Exception as e:
                 if not _is_connection_error(e):
                     raise
@@ -191,7 +209,8 @@ def chat(**kw):
 
 
 def chat_stream(**kw):
-    """Generator pentru răspunsul principal: („queue”, poziție) cât așteaptă, apoi („part”, bucată de răspuns).
+    """Generator pentru răspunsul principal: („queue”, poziție) cât așteaptă, („model”, modelul serverului ales),
+    apoi („part”, bucată de răspuns).
     Preluare automată pe alt server doar înainte de primul token (altfel răspunsul s-ar dubla)."""
     tried: set[str] = set()
     while True:
@@ -202,8 +221,10 @@ def chat_stream(**kw):
             else:
                 host = val
         started_at, started = time.time(), False
+        model = host.model_for(kw["model"])
+        yield "model", model
         try:
-            for part in host.client.chat(stream=True, **kw):
+            for part in host.client.chat(stream=True, **{**kw, "model": model}):
                 started = True
                 yield "part", part
             release(host, (time.time() - started_at) * 1000)
@@ -222,7 +243,7 @@ def chat_stream(**kw):
 def embed(**kw):
     """Embedding-uri: primul server disponibil (rapide; nu ocupă locuri de generare)."""
     last = None
-    hs = hosts()
+    hs = embed_hosts()
     for h in [h for h in hs if h.up] or hs:      # toate marcate indisponibile: le încerc totuși (poate și-au revenit)
         try:
             return h.client.embed(**kw)
@@ -235,29 +256,53 @@ def embed(**kw):
 
 
 def status() -> list[dict]:
+    """Starea fiecărui server: rol, modele disponibile/încărcate, memorie GPU ocupată, încărcare, erori."""
     s = config.get()
-    out = []
-    for h in hosts():
+
+    def one(h: Host) -> dict:
+        names, loaded, version = [], [], None
         try:
-            names = {m.model for m in h.client.list().models}
+            names = sorted(m.model for m in h.probe.list().models)
+            loaded = [{"name": m.model, "vram": m.size_vram or 0, "size": m.size or 0,
+                       "expires": m.expires_at.isoformat() if getattr(m, "expires_at", None) else None} for m in h.probe.ps().models]
+            try:
+                version = h.probe._request_raw("GET", "/api/version").json().get("version")
+            except Exception:
+                pass
             reachable = True
         except Exception as e:
-            names, reachable = set(), False
+            reachable = False
             h.last_error = str(e).splitlines()[0][:200]
         has = lambda m: m in names or f"{m}:latest" in names
-        out.append({"url": h.url, "reachable": reachable, "up": h.up and reachable, "active": h.active,
-                    "capacity": _capacity(), "served": h.served, "errors": h.errors, "last_error": h.last_error,
-                    "avg_ms": int(h.total_ms / h.served) if h.served else None,
-                    "has_chat_model": has(s.chat_model), "has_embed_model": has(s.embed_model)})
-    return out
+        chat_model = h.model_for(s.chat_model)
+        return {"url": h.url, "name": h.cfg.name, "chat": h.cfg.chat, "embed": h.cfg.embed, "chat_model": chat_model,
+                "chat_model_override": h.cfg.chat_model, "parallel": h.cfg.parallel,
+                "reachable": reachable, "up": h.up and reachable, "version": version,
+                "active": h.active, "capacity": h.capacity, "served": h.served, "errors": h.errors, "last_error": h.last_error,
+                "avg_ms": int(h.total_ms / h.served) if h.served else None,
+                "models": names, "loaded": loaded, "vram_used": sum(m["vram"] for m in loaded),
+                "has_chat_model": has(chat_model), "has_embed_model": has(s.embed_model)}
+
+    hs = hosts()
+    out: list[dict] = [{}] * len(hs)
+    def run(i, h):
+        out[i] = one(h)
+    ts = [threading.Thread(target=run, args=(i, h), daemon=True) for i, h in enumerate(hs)]   # în paralel
+    [t.start() for t in ts]
+    [t.join(timeout=8) for t in ts]
+    return [o or {"url": h.url, "name": h.cfg.name, "reachable": False, "up": False, "last_error": "timeout"} for o, h in zip(out, hs)]
 
 
 def warmup(model: str, num_ctx: int):
-    """Încarcă modelul de chat pe toate serverele (în paralel)."""
+    """Încarcă pe fiecare server modelele rolului lui: modelul de chat (propriu sau global) și modelul de embedding."""
+    emb = config.get().embed_model
     def one(h: Host):
         try:
-            h.client.chat(model=model, messages=[{"role": "user", "content": "ok"}], think=False, keep_alive=-1,
-                          options={"num_ctx": num_ctx, "num_predict": 1})
+            if h.cfg.chat:
+                h.client.chat(model=h.model_for(model), messages=[{"role": "user", "content": "ok"}], think=False, keep_alive=-1,
+                              options={"num_ctx": num_ctx, "num_predict": 1})
+            if h.cfg.embed:
+                h.client.embed(model=emb, input=["ok"], keep_alive=-1)
         except Exception as e:
             print(f"[warmup] {h.url}: {e}")
     ts = [threading.Thread(target=one, args=(h,), daemon=True) for h in hosts()]

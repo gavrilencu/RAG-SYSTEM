@@ -18,6 +18,16 @@ import prompts
 DEFAULT_PROMPT = prompts.DEFAULT_STYLE      # stilul (editabil); regulile de securitate sunt fixe, în prompts.py
 
 
+class LlmServer(BaseModel):
+    """Un server Ollama: rolurile lui și (opțional) un model de chat propriu."""
+    url: str
+    name: str = ""
+    chat: bool = True                 # primește întrebări (generare răspunsuri)
+    embed: bool = True                # calculează embedding-uri (căutare / indexare) — cu modelul global
+    chat_model: str = ""              # gol = modelul de chat global
+    parallel: int = Field(0, ge=0, le=16)   # 0 = valoarea globală llm_parallel
+
+
 class Settings(BaseModel):
     chat_model: str = "qwen3.5:4b"
     embed_model: str = "bge-m3"
@@ -35,7 +45,8 @@ class Settings(BaseModel):
     date_awareness: bool = True       # marchează tarifele în vigoare / expirate / viitoare
     suggest_followups: bool = True
     ocr_enabled: bool = True          # OCR pentru paginile PDF scanate (fără text)
-    llm_hosts: list[str] = Field(default_factory=list)   # servere Ollama (gol = OLLAMA_HOST / localhost)
+    llm_hosts: list[str] = Field(default_factory=list)   # (vechi) doar adrese — păstrat pentru compatibilitate
+    llm_servers: list[LlmServer] = Field(default_factory=list)   # servere Ollama cu roluri (gol = OLLAMA_HOST / localhost)
     llm_parallel: int = Field(1, ge=1, le=16)            # răspunsuri simultane per server (= OLLAMA_NUM_PARALLEL)
     rerank_mode: str = "gpu"          # off | gpu (cross-encoder bge-reranker-v2-m3) | llm (experimental)    # „Te-ar mai putea interesa…” după fiecare răspuns
     think: bool = False
@@ -54,6 +65,9 @@ def get() -> Settings:
     if _settings is None:
         _settings = (Settings.model_validate_json(SETTINGS_FILE.read_text("utf-8"))
                      if SETTINGS_FILE.exists() else Settings())
+        if _settings.llm_hosts and not _settings.llm_servers:                      # migrare: adrese -> servere cu roluri
+            _settings.llm_servers = [LlmServer(url=u) for u in _settings.llm_hosts]
+            _settings.llm_hosts = []
         if _settings.system_prompt.strip() == prompts.LEGACY_DEFAULT.strip():    # promptul vechi, nemodificat
             _settings.system_prompt = DEFAULT_PROMPT
         save(_settings)

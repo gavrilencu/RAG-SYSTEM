@@ -265,7 +265,7 @@ def put_settings(body: dict):
     config.save(new)
     if rebuild:
         threading.Thread(target=engine.rebuild, daemon=True).start()
-    if new.chat_model != old.chat_model or new.num_ctx != old.num_ctx or new.llm_hosts != old.llm_hosts:
+    if new.chat_model != old.chat_model or new.num_ctx != old.num_ctx or new.llm_servers != old.llm_servers:
         threading.Thread(target=llm.warmup, args=(new.chat_model, new.num_ctx), daemon=True).start()   # pe toate serverele AI
     return {"settings": config.public(new), "reindexing": rebuild}
 
@@ -618,11 +618,14 @@ def run_backup():
 @app.get("/api/admin/llm", dependencies=[admin])
 def llm_hosts():
     s = config.get()
-    return {"hosts": llm.status(), "parallel": s.llm_parallel, "queue": llm.queue_length()}
+    return {"hosts": llm.status(), "servers": [x.model_dump() for x in llm._servers()], "parallel": s.llm_parallel,
+            "queue": llm.queue_length(), "chat_model": s.chat_model, "embed_model": s.embed_model}
 
 
 class LlmHostIn(BaseModel):
     url: str
+    chat_model: str = ""
+    chat: bool = True
 
 
 @app.post("/api/admin/llm/test", dependencies=[admin])
@@ -630,16 +633,23 @@ def llm_test(body: LlmHostIn):
     """Verifică un server Ollama: răspunde? are modelele configurate? cât de repede generează?"""
     import ollama as _o
     s = config.get()
+    model = body.chat_model.strip() or s.chat_model
     cli = _o.Client(host=body.url.strip(), timeout=10)
     try:
         names = {m.model for m in cli.list().models}
     except Exception as e:
         return {"ok": False, "error": f"Nu răspunde: {str(e).splitlines()[0][:160]}"}
-    missing = [m for m in (s.chat_model, s.embed_model) if m not in names and f"{m}:latest" not in names]
-    if s.chat_model in missing or f"{s.chat_model}:latest" in missing:
-        return {"ok": False, "error": f"Lipsește modelul {s.chat_model}. Pe acel server: ollama pull {s.chat_model}", "models": sorted(names)}
+    missing = [m for m in (model, s.embed_model) if m not in names and f"{m}:latest" not in names]
+    if not body.chat:                                  # server doar pentru embedding-uri
+        if s.embed_model in missing:
+            return {"ok": False, "error": f"Lipsește modelul {s.embed_model}. Pe acel server: ollama pull {s.embed_model}", "models": sorted(names)}
+        t = time.time()
+        _o.Client(host=body.url.strip(), timeout=120).embed(model=s.embed_model, input=["test"], keep_alive=-1)
+        return {"ok": True, "models": sorted(names), "missing": [], "load_and_reply_s": round(time.time() - t, 1), "tokens_per_sec": None}
+    if model in missing or f"{model}:latest" in missing:
+        return {"ok": False, "error": f"Lipsește modelul {model}. Pe acel server: ollama pull {model}", "models": sorted(names)}
     t = time.time()
-    r = _o.Client(host=body.url.strip(), timeout=300).chat(model=s.chat_model, messages=[{"role": "user", "content": "Spune „ok”."}],
+    r = _o.Client(host=body.url.strip(), timeout=300).chat(model=model, messages=[{"role": "user", "content": "Spune „ok”."}],
                                                            think=False, keep_alive=-1, options={"num_ctx": s.num_ctx, "num_predict": 20})
     ev, ed = r.eval_count or 0, (r.eval_duration or 0) / 1e9
     return {"ok": True, "models": sorted(names), "missing": missing, "load_and_reply_s": round(time.time() - t, 1),

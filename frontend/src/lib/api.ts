@@ -137,7 +137,7 @@ export type Settings = {
   temperature: number; num_ctx: number; max_tokens: number; top_k: number; min_score: number;
   chunk_size: number; chunk_overlap: number; history_turns: number; think: boolean;
   hybrid_search: boolean; rerank: boolean; rewrite_followups: boolean; date_awareness: boolean; suggest_followups: boolean;
-  ocr_enabled: boolean; rerank_mode: "off" | "gpu" | "llm"; llm_hosts: string[]; llm_parallel: number;
+  ocr_enabled: boolean; rerank_mode: "off" | "gpu" | "llm"; llm_hosts: string[]; llm_servers: LlmServer[]; llm_parallel: number;
   system_prompt: string; rules: string[]; collection: string;
 };
 export type ModelInfo = {
@@ -199,9 +199,12 @@ export type Monitoring = {
   sources: (SyncStatus & { name: string; type: string })[];
   llm_hosts: LlmHost[]; queue: number;
 };
+export type LlmServer = { url: string; name: string; chat: boolean; embed: boolean; chat_model: string; parallel: number };
 export type LlmHost = {
-  url: string; reachable: boolean; up: boolean; active: number; capacity: number; served: number; errors: number;
+  url: string; name: string; chat: boolean; embed: boolean; chat_model: string; chat_model_override: string; parallel: number;
+  reachable: boolean; up: boolean; version: string | null; active: number; capacity: number; served: number; errors: number;
   last_error: string; avg_ms: number | null; has_chat_model: boolean; has_embed_model: boolean;
+  models: string[]; loaded: { name: string; vram: number; size: number }[]; vram_used: number;
 };
 
 // ---------- utilitare ----------

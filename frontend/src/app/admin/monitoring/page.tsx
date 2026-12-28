@@ -5,6 +5,7 @@ import { ChevronDown } from "lucide-react";
 import { api, fmtBytes, fmtMs, type Monitoring } from "@/lib/api";
 import { PageTitle } from "@/components/admin/AdminShell";
 import { LineChart } from "@/components/admin/LineChart";
+import { Load } from "@/components/admin/Load";
 import { Badge, Card, CardHeader, Segmented, Skeleton, Stat, cx } from "@/components/ui";
 
 const WINDOWS = [[3600, "1 oră"], [86400, "24 ore"], [7 * 86400, "7 zile"]] as const;
@@ -55,6 +56,34 @@ export default function MonitoringPage() {
           <div key={k.label} className={cx(i === 4 && "col-span-2 md:col-span-1")}><Stat label={k.label} value={k.value} sub={k.sub} tone={k.tone} /></div>
         ))}
       </div>
+
+      <Card className="mt-4">
+        <CardHeader title="Servere AI" action={<Badge tone={m.queue ? "warn" : "ok"}>{m.queue ? `${m.queue} în așteptare` : "Fără coadă"}</Badge>}
+          hint="Starea fiecărui server Ollama: rol, model, cereri active, memorie GPU ocupată de modele, timp mediu de răspuns." />
+        <div className="overflow-x-auto">
+          <table className="data-table">
+            <thead><tr><th>Server</th><th>Stare</th><th>Rol</th><th>Model de chat</th><th>Încărcare</th><th className="num">VRAM</th><th>Modele încărcate</th><th className="num">Răspunsuri</th><th className="num">Medie</th><th className="num">Erori</th></tr></thead>
+            <tbody>
+              {m.llm_hosts.map((h) => (
+                <tr key={h.url}>
+                  <td><div className="font-medium">{h.name || h.url}</div>{h.name && <div className="font-mono text-[11.5px] text-fg-3">{h.url}</div>}</td>
+                  <td>{h.up ? <Badge tone="ok">Activ</Badge> : <span title={h.last_error}><Badge tone="err">Indisponibil</Badge></span>}</td>
+                  <td className="whitespace-nowrap text-fg-2">{[h.chat && "Chat", h.embed && "Embedding"].filter(Boolean).join(" + ")}</td>
+                  <td className="text-fg-2">{h.chat ? h.chat_model : "—"}</td>
+                  <td>{h.up ? <Load active={h.active} capacity={h.capacity} /> : "—"}</td>
+                  <td className="num">{h.reachable ? fmtBytes(h.vram_used || 0) : "—"}</td>
+                  <td className="max-w-[260px]">
+                    {h.loaded?.length ? h.loaded.map((x) => <div key={x.name} className="truncate text-[12px] text-fg-2">{x.name} <span className="text-fg-3">· {fmtBytes(x.vram)}</span></div>) : <span className="text-fg-3">—</span>}
+                  </td>
+                  <td className="num text-fg-2">{h.served ?? 0}</td>
+                  <td className="num text-fg-2">{h.avg_ms ? fmtMs(h.avg_ms) : "—"}</td>
+                  <td className="num">{h.errors ? <Badge tone="err">{h.errors}</Badge> : <span className="text-fg-3">0</span>}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Card>
 
       <Card className="mt-4">
         <CardHeader title="Timp până la primul token"

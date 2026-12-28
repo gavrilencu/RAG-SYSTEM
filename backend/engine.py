@@ -343,6 +343,9 @@ def chat_stream(q: str, history: list[dict], allowed: set[str] | None = None, us
                                       options={"num_ctx": s.num_ctx, "temperature": s.temperature,
                                                # raționamentul are buget separat, ca să nu taie răspunsul
                                                "num_predict": s.max_tokens + (4096 if think else 0)}):
+        if kind == "model":                        # serverul ales poate avea propriul model de chat
+            model = part
+            continue
         if kind == "queue":                        # toate locurile ocupate: utilizatorul vede poziția în coadă
             waited = waited or time.time()
             yield {"type": "queue", "position": part}
