@@ -50,6 +50,8 @@ def db() -> sqlite3.Connection:
         CREATE INDEX IF NOT EXISTS ix_versions_doc ON versions(doc_id);
         CREATE INDEX IF NOT EXISTS ix_versions_status ON versions(status);
         CREATE INDEX IF NOT EXISTS ix_docs_space ON documents(space_id);
+        CREATE TABLE IF NOT EXISTS doc_spaces(doc_id TEXT NOT NULL, space_id TEXT NOT NULL, PRIMARY KEY(doc_id, space_id));
+        CREATE INDEX IF NOT EXISTS ix_doc_spaces_space ON doc_spaces(space_id);
         """)
     return _db
 
@@ -141,6 +143,7 @@ def save_space(data: dict) -> dict:
 def delete_space(sid: str):
     if _q("SELECT 1 FROM documents WHERE space_id=? LIMIT 1", sid):
         raise LibraryError("Spațiul conține documente. Mută sau retrage documentele înainte de ștergere.")
+    _x("DELETE FROM doc_spaces WHERE space_id=?", sid)       # documentele doar partajate aici rămân în spațiul lor
     _x("DELETE FROM spaces WHERE id=?", sid)
 
 
@@ -313,8 +316,41 @@ def move(ident: dict, doc_id: str, space_id: str) -> dict:
         return doc_detail(ident, doc_id)
     if "validator" not in roles(ident, src) or "validator" not in roles(ident, dst):
         raise LibraryError("Trebuie să fii validator atât în spațiul actual, cât și în cel nou", 403)
-    _x("UPDATE documents SET space_id=? WHERE id=?", space_id, doc_id)
+    with _lock:
+        db().execute("UPDATE documents SET space_id=? WHERE id=?", (space_id, doc_id))
+        db().execute("DELETE FROM doc_spaces WHERE doc_id=? AND space_id=?", (doc_id, space_id))
     _event(ident, "move", doc_id, d["current_version_id"], f"{src['name']} → {dst['name']}")
+    return doc_detail(ident, doc_id)
+
+
+def extra_spaces(doc_id: str) -> list[str]:
+    return [r["space_id"] for r in _q("SELECT space_id FROM doc_spaces WHERE doc_id=?", doc_id)]
+
+
+def set_extra_spaces(ident: dict, doc_id: str, space_ids: list[str]) -> dict:
+    """Spațiile suplimentare în care documentul e vizibil (doar citire). Validarea rămâne la spațiul proprietar.
+    Cere rol de validator în spațiul proprietar și în fiecare spațiu adăugat sau scos."""
+    d = _q("SELECT * FROM documents WHERE id=?", doc_id)
+    if not d:
+        raise LibraryError("Document inexistent", 404)
+    d = dict(d[0])
+    if "validator" not in roles(ident, space(d["space_id"])):
+        raise LibraryError("Nu ești validator în spațiul proprietar al documentului", 403)
+    old, new = set(extra_spaces(doc_id)), {s for s in space_ids if s != d["space_id"]}
+    for sid in old ^ new:
+        sp = space(sid)
+        if not sp:
+            raise LibraryError("Spațiu inexistent", 404)
+        if "validator" not in roles(ident, sp):
+            raise LibraryError(f"Nu ești validator în spațiul „{sp['name']}”", 403)
+    with _lock:
+        for sid in old - new:
+            db().execute("DELETE FROM doc_spaces WHERE doc_id=? AND space_id=?", (doc_id, sid))
+        for sid in new - old:
+            db().execute("INSERT OR IGNORE INTO doc_spaces(doc_id, space_id) VALUES(?,?)", (doc_id, sid))
+    if old != new:
+        names = lambda ids: ", ".join(space(s)["name"] for s in ids) or "—"
+        _event(ident, "share", doc_id, d["current_version_id"], f"vizibil și în: {names(sorted(new))}")
     return doc_detail(ident, doc_id)
 
 
@@ -345,6 +381,7 @@ def _doc_row(d: dict, sp: dict, today: str) -> dict:
     else:
         state = "pending" if pend else (vs[0]["status"] if vs else "empty")
     return {"id": d["id"], "title": d["title"], "space_id": sp["id"], "space_name": sp["name"], "state": state,
+            "extra_spaces": [{"id": s["id"], "name": s["name"]} for s in (space(x) for x in extra_spaces(d["id"])) if s],
             "current": cur, "pending": pend, "latest": vs[0] if vs else None, "versions": len(vs),
             "created_by": d["created_by"], "created_at": d["created_at"]}
 
@@ -352,15 +389,22 @@ def _doc_row(d: dict, sp: dict, today: str) -> dict:
 def list_documents(ident: dict, scope: str = "all", space_id: str | None = None) -> list[dict]:
     """scope: all (spațiile unde ești contributor/validator) · mine (încărcate de tine) · pending (de validat de tine)."""
     today = _today()
-    out = []
-    for sp in spaces():
+    out, seen = [], set()
+    all_spaces = {s["id"]: s for s in spaces()}
+    for sp in all_spaces.values():
         if space_id and sp["id"] != space_id:
             continue
-        r = roles(ident, sp)
-        if not r & {"uploader", "validator"}:
+        if not roles(ident, sp) & {"uploader", "validator"}:
             continue
-        for row in _q("SELECT * FROM documents WHERE space_id=? ORDER BY title COLLATE NOCASE", sp["id"]):
-            item = _doc_row(dict(row), sp, today)
+        rows = _q("""SELECT * FROM documents WHERE space_id=? OR id IN (SELECT doc_id FROM doc_spaces WHERE space_id=?)
+                     ORDER BY title COLLATE NOCASE""", sp["id"], sp["id"])
+        for row in rows:
+            if row["id"] in seen:
+                continue
+            seen.add(row["id"])
+            owner = all_spaces[row["space_id"]]
+            r = roles(ident, owner)                     # drepturile de validare/încărcare vin de la spațiul proprietar
+            item = _doc_row(dict(row), owner, today)
             item["can_validate"] = "validator" in r
             item["can_upload"] = "uploader" in r
             if scope == "pending":
@@ -370,6 +414,7 @@ def list_documents(ident: dict, scope: str = "all", space_id: str | None = None)
                 if not _q("SELECT 1 FROM versions WHERE doc_id=? AND uploaded_by=? LIMIT 1", row["id"], ident.get("username")):
                     continue
             out.append(item)
+    out.sort(key=lambda x: x["title"].lower())
     return out
 
 
@@ -386,7 +431,8 @@ def doc_detail(ident: dict, doc_id: str) -> dict:
     sp = space(d["space_id"])
     r = roles(ident, sp)
     mine = _q("SELECT 1 FROM versions WHERE doc_id=? AND uploaded_by=? LIMIT 1", doc_id, ident.get("username"))
-    if not (r & {"uploader", "validator"} or mine):
+    shared = any(roles(ident, sp2) & {"uploader", "validator"} for sp2 in map(space, extra_spaces(doc_id)) if sp2)
+    if not (r & {"uploader", "validator"} or mine or shared):
         raise LibraryError("Nu ai acces la acest document", 403)
     item = _doc_row(d, sp, _today())
     item["all_versions"] = [_ver(x) for x in _q("SELECT * FROM versions WHERE doc_id=? ORDER BY number DESC", doc_id)]
@@ -414,9 +460,13 @@ def visible(ident: dict | None, today: str | None = None) -> set[str]:
     """Documentele folosite în răspunsuri pentru această identitate: active, aprobate, valabile azi, în spații unde e cititor."""
     today = today or _today()
     readable = {sp["id"] for sp in spaces() if "reader" in roles(ident, sp)}
+    extra: dict[str, set] = {}
+    for r in _q("SELECT doc_id, space_id FROM doc_spaces"):
+        extra.setdefault(r["doc_id"], set()).add(r["space_id"])
     out = set()
-    for r in _q("SELECT d.space_id, v.* FROM documents d JOIN versions v ON v.id=d.current_version_id WHERE v.status='approved'"):
-        if r["space_id"] in readable and _valid(dict(r), today):
+    for r in _q("SELECT d.space_id, d.id AS doc_id, v.* FROM documents d JOIN versions v ON v.id=d.current_version_id WHERE v.status='approved'"):
+        in_space = r["space_id"] in readable or bool(extra.get(r["doc_id"], set()) & readable)
+        if in_space and _valid(dict(r), today):
             out.add(f"lib:{r['id']}/{r['filename']}")
     return out
 

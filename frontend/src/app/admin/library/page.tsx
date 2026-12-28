@@ -36,7 +36,7 @@ const VSTATUS: Record<VersionStatus, { label: string; tone: "ok" | "warn" | "err
   withdrawn: { label: "Retrasă", tone: "neutral" },
 };
 const ACTION: Record<string, string> = {
-  upload: "a încărcat", approve: "a aprobat", reject: "a respins", withdraw: "a retras", validity: "a modificat valabilitatea", migrate: "a migrat", move: "a mutat",
+  upload: "a încărcat", approve: "a aprobat", reject: "a respins", withdraw: "a retras", validity: "a modificat valabilitatea", migrate: "a migrat", move: "a mutat", share: "a modificat spațiile",
 };
 
 export default function LibraryPage() {
@@ -139,7 +139,10 @@ export default function LibraryPage() {
                         <div className="max-w-[320px] truncate font-medium">{d.title}</div>
                         <div className="max-w-[320px] truncate text-[12px] text-fg-3">{v?.filename}</div>
                       </td>
-                      <td className="text-fg-2">{d.space_name}</td>
+                      <td className="text-fg-2">
+                        {d.space_name}
+                        {d.extra_spaces.length > 0 && <div className="max-w-[200px] truncate text-[12px] text-fg-3" title={d.extra_spaces.map((x) => x.name).join(", ")}>+ {d.extra_spaces.map((x) => x.name).join(", ")}</div>}
+                      </td>
                       <td>
                         <div className="flex flex-wrap gap-1">
                           <Badge tone={STATE[d.state].tone}>{STATE[d.state].label}</Badge>
@@ -270,7 +273,9 @@ function DocDrawer({ id, onClose, onChanged, onNewVersion, validatorSpaces }: {
           <div className="flex flex-1 items-center justify-center text-fg-3"><Loader2 className="size-5 animate-spin" /></div>
         ) : (
           <div className="flex-1 space-y-5 overflow-y-auto p-5">
-            {d.can_validate && validatorSpaces.length > 1 && <MoveBox d={d} spaces={validatorSpaces} onDone={done} />}
+            {d.can_validate && validatorSpaces.length > 1
+              ? <SpacesBox d={d} spaces={validatorSpaces} onDone={done} />
+              : d.extra_spaces.length > 0 && <p className="text-[13px] text-fg-2">Vizibil și în: {d.extra_spaces.map((x) => x.name).join(", ")}</p>}
             {d.pending && <PendingBox v={d.pending} canValidate={d.can_validate} mine={d.pending.uploaded_by === me.username} selfApprove={me.local} onDone={done} />}
             {d.current && <CurrentBox d={d} onDone={done} />}
             {d.can_upload && d.current && !d.pending && (
@@ -317,29 +322,58 @@ function DocDrawer({ id, onClose, onChanged, onNewVersion, validatorSpaces }: {
   );
 }
 
-function MoveBox({ d, spaces, onDone }: { d: LibDocDetail; spaces: Space[]; onDone: () => void }) {
+/** Spațiul proprietar (validare, versiuni) + spațiile suplimentare în care documentul e doar vizibil. */
+function SpacesBox({ d, spaces, onDone }: { d: LibDocDetail; spaces: Space[]; onDone: () => void }) {
   const [target, setTarget] = useState(d.space_id);
-  const [busy, setBusy] = useState(false);
-  const move = async () => {
-    const name = spaces.find((s) => s.id === target)?.name;
-    if (!confirm(`Muți „${d.title}” în spațiul „${name}”? Documentul va fi vizibil doar cititorilor acelui spațiu.`)) return;
-    setBusy(true);
+  const savedExtra = d.extra_spaces.map((x) => x.id).sort().join(",");
+  const [extra, setExtra] = useState<string[]>(d.extra_spaces.map((x) => x.id));
+  const [busy, setBusy] = useState("");
+  const others = spaces.filter((s) => s.id !== d.space_id);
+  const dirty = [...extra].sort().join(",") !== savedExtra;
+  const call = async (kind: "move" | "share") => {
+    if (kind === "move") {
+      const name = spaces.find((s) => s.id === target)?.name;
+      if (!confirm(`Muți „${d.title}” în spațiul „${name}”? Validarea și versiunile vor fi gestionate de validatorii acelui spațiu.`)) return;
+    }
+    setBusy(kind);
     try {
-      await api(`/api/library/documents/${d.id}/space`, { method: "PUT", json: { space_id: target } });
-      toast(`„${d.title}” a fost mutat în „${name}”`);
+      if (kind === "move") await api(`/api/library/documents/${d.id}/space`, { method: "PUT", json: { space_id: target } });
+      else await api(`/api/library/documents/${d.id}/shared`, { method: "PUT", json: { space_ids: extra } });
+      toast(kind === "move" ? "Spațiul proprietar a fost schimbat" : "Spațiile au fost actualizate");
       onDone();
     } catch (e) { toast((e as Error).message, "err"); }
-    setBusy(false);
+    setBusy("");
   };
   return (
-    <Field label="Spațiu" hint="Mutarea se aplică imediat, fără reindexare. Necesită rol de validator în ambele spații.">
-      <div className="flex gap-2">
-        <Select value={target} onChange={(e) => setTarget(e.target.value)}>
-          {spaces.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-        </Select>
-        <Button disabled={target === d.space_id} loading={busy} onClick={move}>Mută</Button>
+    <section className="rounded-md border border-line">
+      <div className="space-y-4 p-4">
+        <Field label="Spațiu proprietar" hint="Validatorii acestui spațiu aprobă versiunile și setează valabilitatea.">
+          <div className="flex gap-2">
+            <Select value={target} onChange={(e) => setTarget(e.target.value)}>
+              {spaces.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+            </Select>
+            <Button disabled={target === d.space_id} loading={busy === "move"} onClick={() => call("move")}>Mută</Button>
+          </div>
+        </Field>
+        <Field label="Vizibil și în" hint="Cititorii acestor spații primesc răspunsuri din document. Fără reindexare.">
+          <div className="divide-y divide-line rounded-md border border-line">
+            {others.length === 0 && <div className="px-3 py-2 text-[13px] text-fg-3">Niciun alt spațiu</div>}
+            {others.map((s) => {
+              const on = extra.includes(s.id);
+              return (
+                <label key={s.id} className="flex h-9 cursor-pointer items-center gap-2.5 px-3 text-[13px] hover:bg-surface-2">
+                  <input type="checkbox" checked={on} onChange={() => setExtra(on ? extra.filter((x) => x !== s.id) : [...extra, s.id])} className="size-4 accent-[var(--brand)]" />
+                  {s.name}
+                </label>
+              );
+            })}
+          </div>
+        </Field>
       </div>
-    </Field>
+      <div className="flex justify-end border-t border-line px-4 py-2.5">
+        <Button size="sm" variant="primary" disabled={!dirty} loading={busy === "share"} onClick={() => call("share")}>Salvează spațiile</Button>
+      </div>
+    </section>
   );
 }
 

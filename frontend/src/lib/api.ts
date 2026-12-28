@@ -166,7 +166,7 @@ export type LibVersion = {
 };
 export type LibDocState = "active" | "expired" | "scheduled" | "pending" | VersionStatus | "empty";
 export type LibDoc = {
-  id: string; title: string; space_id: string; space_name: string; state: LibDocState;
+  id: string; title: string; space_id: string; space_name: string; extra_spaces: { id: string; name: string }[]; state: LibDocState;
   current: LibVersion | null; pending: LibVersion | null; latest: LibVersion | null; versions: number;
   created_by: string; created_at: number; can_validate: boolean; can_upload: boolean;
 };
