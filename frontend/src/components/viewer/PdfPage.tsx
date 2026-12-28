@@ -69,7 +69,7 @@ export default function PdfPage({ url, page, width, highlight, boxes, pw, onPage
           onGetTextSuccess={onText}
           onRenderTextLayerSuccess={scrollToMark}
           loading={<div style={{ width, height: width * 1.41 }} className="grid place-items-center bg-white"><Loader2 className="size-5 animate-spin text-slate-400" /></div>}
-          className="overflow-hidden rounded-sm bg-white shadow-[0_8px_30px_-8px_rgb(0_0_0/0.35)]"
+          className="overflow-hidden border border-[#d5d9df] bg-white"
         >
           {/* Marcaj exact: dreptunghiuri galbene pe rândurile/liniile folosite */}
           {useBoxes && boxes!.map(([x0, t, x1, b], i) => (

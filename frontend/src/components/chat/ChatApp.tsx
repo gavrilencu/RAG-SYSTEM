@@ -3,27 +3,25 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  ArrowUp, BookOpenText, Brain, CornerDownRight, Lightbulb, LogOut, ShieldCheck, Check, ChevronDown, Clock, Copy, FileText, MessageSquarePlus,
-  MessagesSquare, PanelLeft, RotateCcw, Scale, Search, Settings2, Sparkles, Square, Trash2, Zap,
+  ArrowUp, Brain, Check, ChevronDown, Clock, Copy, CornerDownRight, Gauge, Library, LogOut, Menu, Plus, RotateCcw, Search, Settings2, Square, Trash2, Zap,
 } from "lucide-react";
 import { api, goToLogin, setToken, streamNdjson, fmtMs, type ChatEvent, type Health, type PublicConfig, type Session, type Source } from "@/lib/api";
 import { Logo, StatusDot, ThemeToggle, cx } from "@/components/ui";
 import { Markdown } from "./Markdown";
-import { Aurora, Orb, Tilt } from "@/components/fx";
 import SourceViewer from "@/components/viewer/SourceViewer";
 import { SourcesUsed } from "./SourcesUsed";
 
 type Metrics = { first_token_ms: number; total_ms: number; retrieval_ms: number; thinking_ms?: number | null; tokens_per_sec?: number };
-type Msg = { role: "user" | "assistant"; content: string; thinking?: string; query?: string | null; suggestions?: string[]; suggesting?: boolean; sources?: Source[]; metrics?: Metrics; model?: string; error?: string };
+type Msg = { role: "user" | "assistant"; content: string; queue?: number; thinking?: string; query?: string | null; suggestions?: string[]; suggesting?: boolean; sources?: Source[]; metrics?: Metrics; model?: string; error?: string };
 type Convo = { id: string; title: string; messages: Msg[]; updated: number };
 
 const STORE = "rag_conversations";
 const newId = () => Math.random().toString(36).slice(2, 10);
 const SUGGESTIONS = [
-  { icon: BookOpenText, title: "Prezentare generală", q: "Ce subiecte acoperă documentele din baza de cunoștințe?" },
-  { icon: Scale, title: "Tarife și comisioane", q: "Care sunt comisioanele pentru retragerea de numerar?" },
-  { icon: FileText, title: "Obligații contractuale", q: "Ce obligații are clientul privind contul curent?" },
-  { icon: Search, title: "Proceduri", q: "Care este procedura de închidere a unui cont?" },
+  "Ce subiecte acoperă documentele disponibile?",
+  "Care sunt comisioanele pentru retragerea de numerar?",
+  "Ce obligații are clientul privind contul curent?",
+  "Care este procedura de închidere a unui cont?",
 ];
 
 export default function ChatApp() {
@@ -37,7 +35,7 @@ export default function ChatApp() {
   const [offline, setOffline] = useState(false);
   const [drawer, setDrawer] = useState<{ sources: Source[]; focus: number } | null>(null);
   const closeViewer = useCallback(() => setDrawer(null), []);
-  const [sidebar, setSidebar] = useState(true);
+  const [sidebar, setSidebar] = useState(false);     // doar pe ecrane mici (sertar)
   const ctrl = useRef<AbortController | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const ta = useRef<HTMLTextAreaElement>(null);
@@ -130,8 +128,9 @@ export default function ChatApp() {
     try {
       await streamNdjson<ChatEvent>("/api/chat", { q, history }, (e) => {
         if (e.type === "meta") patchLast((m) => ({ ...m, sources: e.sources, model: e.model, query: e.query }));
+        else if (e.type === "queue") patchLast((m) => ({ ...m, queue: e.position }));
         else if (e.type === "thinking") patchLast((m) => ({ ...m, thinking: (m.thinking ?? "") + e.t }));
-        else if (e.type === "token") patchLast((m) => ({ ...m, content: m.content + e.t }));
+        else if (e.type === "token") patchLast((m) => ({ ...m, queue: undefined, content: m.content + e.t }));
         else if (e.type === "done") { patchLast((m) => ({ ...m, metrics: e, suggesting: !!e.suggestions_pending })); release(); }
         else if (e.type === "suggestions") patchLast((m) => ({ ...m, suggestions: e.items, suggesting: false }));
         else if (e.type === "error") patchLast((m) => ({ ...m, error: e.message }));
@@ -174,139 +173,101 @@ export default function ChatApp() {
     ["Anterior", convos.filter((c) => c.updated < today)],
   ];
 
-  const spot = (e: React.PointerEvent<HTMLElement>) => {
-    const r = e.currentTarget.getBoundingClientRect();
-    e.currentTarget.style.setProperty("--mx", `${e.clientX - r.left}px`);
-    e.currentTarget.style.setProperty("--my", `${e.clientY - r.top}px`);
-  };
   const empty = messages.length === 0;
 
-  return (
-    <div className="relative flex h-full overflow-hidden bg-bg">
-      <Aurora intensity={empty ? 1 : 0.45} />
+  const initials = (session?.user?.name ?? "").split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase() || "?";
+  const select = (id: string | null) => { if (!busy) { setActiveId(id); setSidebar(false); } };
 
-      {/* ---------- Sidebar conversații ---------- */}
-      <aside className={cx("glass-strong relative z-10 flex shrink-0 flex-col border-y-0 border-l-0 transition-[width] duration-300", sidebar ? "w-[284px]" : "w-0 overflow-hidden border-r-0")}>
-        <div className="flex items-center gap-3 px-4 pt-4 pb-3">
-          <Logo />
-          <div className="min-w-0">
-            <div className="truncate text-[15px] font-semibold tracking-tight">Knowledge Assistant</div>
-            <div className="flex items-center gap-1.5 text-[11.5px] text-fg-3"><ShieldCheck className="size-3 text-ok" /> Enterprise · 100% local</div>
-          </div>
+  return (
+    <div className="flex h-full overflow-hidden bg-bg">
+      {/* ---------- conversații ---------- */}
+      {sidebar && <div className="fixed inset-0 z-30 bg-black/30 lg:hidden" onClick={() => setSidebar(false)} />}
+      <aside className={cx("fixed inset-y-0 left-0 z-40 flex w-[264px] flex-col border-r border-line bg-surface transition-transform lg:static lg:translate-x-0",
+        sidebar ? "translate-x-0" : "-translate-x-full")}>
+        <div className="flex h-14 shrink-0 items-center gap-2.5 border-b border-line px-4">
+          <Logo size={28} />
+          <span className="truncate text-[14px] font-semibold">Knowledge Assistant</span>
         </div>
-        <div className="px-3 pb-3">
-          <button onClick={newChat}
-            className="group relative flex h-10 w-full items-center justify-center gap-2 overflow-hidden rounded-xl bg-gradient-to-r from-brand to-indigo-500 text-sm font-semibold text-white shadow-[0_8px_20px_-8px] shadow-brand/60 transition hover:shadow-brand/80 active:scale-[0.98]">
-            <span className="absolute inset-0 -translate-x-full bg-gradient-to-r from-transparent via-white/25 to-transparent transition-transform duration-700 group-hover:translate-x-full" />
-            <MessageSquarePlus className="size-4" /> Conversație nouă
+        <div className="p-3">
+          <button onClick={() => { newChat(); setSidebar(false); }}
+            className="flex h-9 w-full items-center justify-center gap-2 rounded-md bg-brand text-[13.5px] font-medium text-white transition-colors hover:bg-brand-hover">
+            <Plus className="size-4" /> Conversație nouă
           </button>
         </div>
         <div className="flex-1 overflow-y-auto px-2 pb-2">
-          {convos.length === 0 && <p className="px-3 py-6 text-center text-[12.5px] text-fg-3">Conversațiile tale vor apărea aici.</p>}
           {groups.map(([label, list]) => list.length > 0 && (
-            <div key={label} className="mb-2">
-              <div className="px-3 pt-2 pb-1 text-[11px] font-semibold tracking-wider text-fg-3 uppercase">{label}</div>
+            <div key={label} className="mb-3">
+              <div className="px-2.5 pb-1 text-[11px] font-semibold tracking-wider text-fg-3 uppercase">{label}</div>
               {list.map((c) => (
-                <div key={c.id} onClick={() => !busy && setActiveId(c.id)}
-                  className={cx("group relative flex cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-[13px] transition",
-                    c.id === activeId ? "bg-brand-soft/80 font-medium text-brand-fg" : "text-fg-2 hover:bg-surface-2/70 hover:text-fg")}>
-                  {c.id === activeId && <span className="absolute top-1.5 bottom-1.5 left-0 w-[3px] rounded-full bg-gradient-to-b from-brand to-violet-500" />}
-                  <MessagesSquare className="size-3.5 shrink-0 opacity-60" />
+                <div key={c.id} onClick={() => select(c.id)}
+                  className={cx("group flex h-9 cursor-pointer items-center gap-2 rounded-md px-2.5 text-[13px] transition-colors",
+                    c.id === activeId ? "bg-brand-soft font-medium text-brand-fg" : "text-fg-2 hover:bg-surface-2 hover:text-fg")}>
                   <span className="flex-1 truncate">{c.title}</span>
-                  <button onClick={(e) => { e.stopPropagation(); removeConvo(c.id); }} title="Șterge conversația"
-                    className="opacity-0 transition group-hover:opacity-100 hover:text-err"><Trash2 className="size-3.5" /></button>
+                  <button onClick={(e) => { e.stopPropagation(); removeConvo(c.id); }} title="Șterge" aria-label="Șterge conversația"
+                    className="text-fg-3 opacity-0 transition-opacity group-hover:opacity-100 hover:text-err"><Trash2 className="size-3.5" /></button>
                 </div>
               ))}
             </div>
           ))}
         </div>
-        <div className="space-y-2 border-t border-glass-line px-3 py-3 text-xs text-fg-2">
-          <div className="rounded-xl border border-glass-line bg-surface/40 px-3 py-2.5">
-            <div className="flex items-center gap-2 font-medium text-fg"><StatusDot tone={statusTone} /> {statusText}</div>
-            {health && (
-              <div className="mt-1.5 flex items-center justify-between text-[11px] text-fg-3">
-                <span className="truncate">{health.chat_model}</span>
-                <span className="tabular-nums">{health.chunks.toLocaleString("ro")} fragmente</span>
-              </div>
-            )}
-          </div>
+        <div className="shrink-0 border-t border-line p-2">
           {(session?.user?.role === "admin" || (!session?.user && session?.auth_mode !== "ldap")) && (
-            <Link href="/admin" className="flex items-center gap-2 rounded-xl px-3 py-2 font-medium text-fg-2 transition hover:bg-surface-2/70 hover:text-fg">
-              <Settings2 className="size-3.5" /> Panou de administrare
+            <Link href="/admin" className="flex h-9 items-center gap-2.5 rounded-md px-2.5 text-[13.5px] text-fg-2 hover:bg-surface-2 hover:text-fg">
+              <Settings2 className="size-4" /> Administrare
             </Link>
           )}
-          {session?.user && (
-            <div className="flex items-center gap-2.5 rounded-xl px-2 py-1.5">
-              <div className="grid size-8 shrink-0 place-items-center rounded-full bg-gradient-to-br from-brand to-violet-500 text-[11px] font-bold text-white">
-                {session.user.name.split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase() || "?"}
-              </div>
-              <div className="min-w-0 flex-1">
-                <div className="truncate text-[12.5px] font-medium text-fg">{session.user.name}</div>
-                <div className="truncate text-[11px] text-fg-3">{session.user.role === "admin" ? "Administrator" : "Utilizator"}{session.user.email && ` · ${session.user.email}`}</div>
-              </div>
-              <button title="Deconectare" onClick={() => { setToken(null); location.assign(session.auth_mode === "ldap" ? "/login" : "/"); }}
-                className="grid size-8 place-items-center rounded-lg text-fg-3 transition hover:bg-surface-2/70 hover:text-fg"><LogOut className="size-3.5" /></button>
-            </div>
+          {session?.user?.role !== "admin" && session?.library_staff && (
+            <Link href="/admin/library" className="flex h-9 items-center gap-2.5 rounded-md px-2.5 text-[13.5px] text-fg-2 hover:bg-surface-2 hover:text-fg">
+              <Library className="size-4" /> Bibliotecă documente
+            </Link>
           )}
+          <div className="flex h-9 items-center gap-2.5 px-2.5 text-[12.5px] text-fg-3" title={health ? `${health.chat_model} · ${health.chunks.toLocaleString("ro")} fragmente` : undefined}>
+            <StatusDot tone={statusTone} /> <span className="truncate">{statusText}</span>
+          </div>
         </div>
       </aside>
 
-      {/* ---------- Zona principală ---------- */}
-      <main className="spotlight relative z-0 flex min-w-0 flex-1 flex-col" onPointerMove={spot}>
-        <header className="glass relative z-10 flex h-[60px] shrink-0 items-center gap-3 border-x-0 border-t-0 px-4">
-          <button onClick={() => setSidebar((s) => !s)} className="grid size-9 place-items-center rounded-lg text-fg-2 hover:bg-surface-2/70" title="Comută bara laterală">
-            <PanelLeft className="size-[18px]" />
+      {/* ---------- zona principală ---------- */}
+      <main className="flex min-w-0 flex-1 flex-col">
+        <header className="flex h-14 shrink-0 items-center gap-2 border-b border-line bg-surface px-4">
+          <button onClick={() => setSidebar(true)} className="-ml-1 grid size-9 place-items-center rounded-md text-fg-2 hover:bg-surface-2 lg:hidden" aria-label="Conversații">
+            <Menu className="size-5" />
           </button>
-          <h1 className="truncate text-[15px] font-semibold">{active?.title ?? "Conversație nouă"}</h1>
-          <div className="flex-1" />
-          {health && (
-            <div className="hidden items-center gap-2 rounded-full border border-glass-line bg-surface/50 px-3 py-1.5 text-[12px] text-fg-2 md:flex">
-              <span className={cx("size-1.5 rounded-full", busy ? "animate-ping bg-brand" : "bg-ok")} />
-              {busy ? "Analizez documentele…" : <>Asistent activ · <span className="font-medium text-fg">{cfg?.documents ?? "…"} documente</span></>}
+          <h1 className="min-w-0 flex-1 truncate text-[14px] font-medium">{active?.title ?? "Conversație nouă"}</h1>
+          {cfg && <span className="hidden text-[12.5px] text-fg-3 md:inline">{cfg.documents} documente disponibile</span>}
+          <ThemeToggle />
+          {session?.user && (
+            <div className="ml-1 flex items-center gap-2 border-l border-line pl-3">
+              <div className="grid size-8 place-items-center rounded-full bg-surface-3 text-[11.5px] font-semibold text-fg-2" title={session.user.email || session.user.username}>{initials}</div>
+              <span className="hidden max-w-40 truncate text-[13px] md:inline">{session.user.name}</span>
+              <button title="Deconectare" aria-label="Deconectare" onClick={() => { setToken(null); location.assign(session.auth_mode === "ldap" ? "/login" : "/"); }}
+                className="grid size-8 place-items-center rounded-md text-fg-3 hover:bg-surface-2 hover:text-fg"><LogOut className="size-4" /></button>
             </div>
           )}
-          <ThemeToggle />
         </header>
 
-        <div ref={scroller} onScroll={onScroll} className="relative flex-1 overflow-y-auto">
+        <div ref={scroller} onScroll={onScroll} className="flex-1 overflow-y-auto">
           {empty ? (
-            <div className="mx-auto flex min-h-full max-w-3xl flex-col items-center justify-center-safe px-6 pt-4 pb-10 text-center">
-              {/* scena 3D */}
-              <div className="relative -mb-4 size-[250px] shrink-0 [@media(min-height:860px)]:size-[300px] [@media(min-height:980px)]:size-[360px]">
-                <div className="absolute inset-10 rounded-full bg-brand/20 blur-3xl" />
-                <Orb className="relative size-full" activity={busy ? 1 : 0} />
-              </div>
-              <div className="stagger flex flex-col items-center">
-                <div className="mb-3 inline-flex items-center gap-1.5 rounded-full border border-glass-line bg-surface/60 px-3 py-1 text-[11.5px] font-medium text-fg-2 backdrop-blur">
-                  <Sparkles className="size-3 text-brand" /> Inteligență artificială privată, pe serverele companiei
-                </div>
-                <h2 className="text-gradient text-[34px] leading-tight font-semibold tracking-tight sm:text-[40px]">Cu ce te pot ajuta astăzi?</h2>
-              </div>
+            <div className="mx-auto flex min-h-full w-full max-w-3xl flex-col justify-center px-4 py-10 sm:px-6">
+              <h2 className="text-center text-[22px] font-semibold">Cu ce vă pot ajuta?</h2>
               {offline && (
-                <div className="mt-6 rounded-xl border border-err/30 bg-err/5 px-4 py-3 text-[13px] text-err">
-                  Nu mă pot conecta la API. Pornește backend-ul: <code className="font-mono">python backend/main.py</code>
-                </div>
+                <div className="mt-5 rounded-md border border-err/30 bg-err/5 px-4 py-3 text-center text-[13px] text-err">Serverul nu răspunde.</div>
               )}
-              <div className="stagger mt-7 grid w-full gap-3 text-left sm:grid-cols-2">
-                {SUGGESTIONS.map((s) => (
-                  <Tilt as="button" key={s.q} onClick={() => send(s.q)} max={7}
-                    className="glass group flex gap-3.5 rounded-2xl p-4 text-left shadow-card hover:border-brand/40 hover:shadow-pop">
-                    <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-brand/15 to-violet-500/15 text-brand transition group-hover:scale-110" style={{ transform: "translateZ(24px)" }}>
-                      <s.icon className="size-[18px]" />
-                    </span>
-                    <div style={{ transform: "translateZ(14px)" }}>
-                      <div className="text-[13.5px] font-semibold">{s.title}</div>
-                      <div className="mt-0.5 text-[12.5px] text-fg-3">{s.q}</div>
-                    </div>
-                  </Tilt>
+              <div className="mt-6 grid gap-3 sm:grid-cols-2">
+                {SUGGESTIONS.map((q) => (
+                  <button key={q} onClick={() => send(q)}
+                    className="flex min-h-16 items-center gap-3 rounded-md border border-line bg-surface px-4 py-3 text-left text-[13.5px] text-fg-2 transition-colors hover:border-brand/50 hover:text-fg">
+                    <Search className="size-4 shrink-0 text-fg-3" />
+                    <span>{q}</span>
+                  </button>
                 ))}
               </div>
             </div>
           ) : (
-            <div className="mx-auto max-w-[840px] px-6 pt-7 pb-4">
+            <div className="mx-auto w-full max-w-3xl px-4 pt-6 pb-4 sm:px-6">
               {messages.map((m, i) => m.role === "user" ? (
-                <div key={i} className="mb-6 flex animate-fade-up justify-end">
-                  <div className="max-w-[78%] rounded-2xl rounded-br-md bg-gradient-to-br from-brand to-indigo-600 px-4 py-2.5 whitespace-pre-wrap text-white shadow-[0_10px_24px_-12px] shadow-brand/70">{m.content}</div>
+                <div key={i} className="mb-6 flex justify-end">
+                  <div className="max-w-[85%] rounded-md border border-line bg-user px-4 py-2.5 whitespace-pre-wrap text-user-fg">{m.content}</div>
                 </div>
               ) : (
                 <AssistantMessage key={i} m={m} streaming={busy && i === messages.length - 1} isLast={i === messages.length - 1}
@@ -317,27 +278,20 @@ export default function ChatApp() {
           )}
         </div>
 
-        {/* ---------- Composer ---------- */}
-        <div className="relative z-10 px-6 pt-2 pb-4">
+        {/* ---------- compunere ---------- */}
+        <div className="shrink-0 border-t border-line bg-surface px-4 py-3 sm:px-6">
           <form onSubmit={(e) => { e.preventDefault(); if (busy) ctrl.current?.abort(); else send(); }}
-            className={cx("glass-strong glow-border mx-auto max-w-[840px] rounded-2xl shadow-pop transition", busy && "is-active")}>
+            className="mx-auto flex w-full max-w-3xl items-end gap-2 rounded-md border border-line-strong bg-surface px-3 py-2 focus-within:border-brand focus-within:ring-2 focus-within:ring-brand/15">
             <textarea ref={ta} rows={1} value={input} onChange={(e) => setInput(e.target.value)} autoFocus
               onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); } }}
-              placeholder="Pune o întrebare despre documentele tale…"
-              className="block max-h-[220px] w-full resize-none bg-transparent px-4 pt-3.5 pb-1 text-[14.5px] outline-none placeholder:text-fg-3" />
-            <div className="flex items-center gap-2 px-3 pt-1 pb-2.5">
-              <span className="hidden items-center gap-1.5 text-[11.5px] text-fg-3 sm:flex">
-                <Kbd>Enter</Kbd> trimite <span className="mx-1">·</span> <Kbd>Shift</Kbd>+<Kbd>Enter</Kbd> rând nou
-              </span>
-              <div className="flex-1" />
-              <button type="submit" disabled={!busy && !input.trim()} title={busy ? "Oprește generarea" : "Trimite"}
-                className={cx("grid size-9 place-items-center rounded-xl transition active:scale-95",
-                  busy ? "bg-fg text-surface" : "bg-gradient-to-br from-brand to-indigo-500 text-white shadow-[0_6px_16px_-6px] shadow-brand/70 hover:brightness-110 disabled:bg-none disabled:bg-surface-3 disabled:text-fg-3 disabled:shadow-none")}>
-                {busy ? <Square className="size-3.5 fill-current" /> : <ArrowUp className="size-[18px]" strokeWidth={2.4} />}
-              </button>
-            </div>
+              placeholder="Scrieți întrebarea…"
+              className="block max-h-[200px] min-h-8 flex-1 resize-none bg-transparent py-1.5 text-[14px] outline-none placeholder:text-fg-3" />
+            <button type="submit" disabled={!busy && !input.trim()} title={busy ? "Oprește" : "Trimite (Enter)"} aria-label={busy ? "Oprește" : "Trimite"}
+              className={cx("grid size-8 shrink-0 place-items-center rounded-md transition-colors",
+                busy ? "bg-fg text-surface" : "bg-brand text-white hover:bg-brand-hover disabled:bg-surface-3 disabled:text-fg-3")}>
+              {busy ? <Square className="size-3 fill-current" /> : <ArrowUp className="size-4" strokeWidth={2.4} />}
+            </button>
           </form>
-          <p className="mt-2 text-center text-[11px] text-fg-3">Generat local, exclusiv din documentele indexate. Verifică informațiile critice în sursa originală.</p>
         </div>
       </main>
 
@@ -347,33 +301,26 @@ export default function ChatApp() {
   );
 }
 
-function Kbd({ children }: { children: React.ReactNode }) {
-  return <kbd className="rounded border border-b-2 border-line-strong bg-surface-2 px-1.5 text-[10.5px] text-fg-2">{children}</kbd>;
-}
-
 function AssistantMessage({ m, streaming, isLast, onCite, onRegenerate, onAsk }: {
   m: Msg; streaming: boolean; isLast: boolean; onCite: (n: number) => void; onRegenerate: () => void; onAsk: (q: string) => void;
 }) {
   const [copied, setCopied] = useState(false);
   return (
-    <div className="mb-7 flex animate-fade-up gap-3.5">
-      <div className={cx("ai-ring mt-0.5 h-fit rounded-[30%]", streaming && "is-active")}><Logo size={30} /></div>
-      <div className="min-w-0 flex-1">
-        <div className="mb-1 flex items-center gap-2 text-[13px] font-semibold">
-          Asistent {m.model && <span className="rounded-full border border-line bg-surface-2 px-2 text-[11px] font-medium text-fg-3">{m.model}</span>}
-        </div>
+    <div className="mb-7">
+      <div className="min-w-0">
+        <div className="mb-1.5 text-[12px] font-semibold tracking-wide text-fg-3 uppercase">Asistent</div>
         {m.query && (
-          <div className="mb-2 flex items-center gap-1.5 text-[12px] text-fg-3" title="Întrebarea de continuare a fost completată cu contextul conversației înainte de căutare">
-            <Search className="size-3" /> Am căutat: <span className="text-fg-2 italic">„{m.query}”</span>
+          <div className="mb-2 flex items-center gap-1.5 text-[12px] text-fg-3">
+            <Search className="size-3" /> <span className="truncate">{m.query}</span>
           </div>
         )}
         {m.thinking && <Thinking text={m.thinking} live={streaming && !m.content} ms={m.metrics?.thinking_ms} />}
         {m.error ? (
-          <div className="rounded-lg border border-err/30 bg-err/5 px-3.5 py-2.5 text-[13px] text-err">Nu s-a putut genera răspunsul: {m.error}</div>
+          <div className="rounded-md border border-err/30 bg-err/5 px-3.5 py-2.5 text-[13px] text-err">{m.error}</div>
         ) : !m.content && streaming && !m.thinking ? (
           <div className="flex items-center gap-2 py-1.5 text-[13px] text-fg-3">
-            <span className="flex gap-1">{[0, 1, 2].map((i) => <span key={i} className="size-1.5 animate-bounce rounded-full bg-fg-3" style={{ animationDelay: `${i * 0.15}s` }} />)}</span>
-            {m.sources ? `Am găsit ${m.sources.length} fragmente relevante, generez răspunsul…` : "Caut în documente…"}
+            <span className="size-3.5 animate-spin rounded-full border-2 border-line-strong border-t-fg-2" />
+            {m.queue ? `În așteptare · poziția ${m.queue}` : m.sources ? "Se generează răspunsul…" : "Se caută în documente…"}
           </div>
         ) : (
           m.content && <div className={cx(streaming && "caret")}><Markdown text={m.content} onCite={onCite} /></div>
@@ -382,7 +329,7 @@ function AssistantMessage({ m, streaming, isLast, onCite, onRegenerate, onAsk }:
         {!streaming && !!m.sources?.length && <SourcesUsed sources={m.sources} answer={m.content} onOpen={onCite} />}
 
         {!streaming && (m.content || m.error) && (
-          <div className="mt-2.5 flex items-center gap-0.5 text-[11.5px] text-fg-3">
+          <div className="mt-2 flex items-center gap-0.5 text-[11.5px] text-fg-3">
             <IconBtn title="Copiază" onClick={() => { navigator.clipboard.writeText(m.content); setCopied(true); setTimeout(() => setCopied(false), 1500); }}>
               {copied ? <Check className="size-3.5 text-ok" /> : <Copy className="size-3.5" />}
             </IconBtn>
@@ -391,7 +338,7 @@ function AssistantMessage({ m, streaming, isLast, onCite, onRegenerate, onAsk }:
               <div className="ml-2 flex items-center gap-3 tabular-nums">
                 <span className="flex items-center gap-1" title="Timp până la primul token"><Zap className="size-3" />{fmtMs(m.metrics.first_token_ms)}</span>
                 <span className="flex items-center gap-1" title="Durată totală"><Clock className="size-3" />{fmtMs(m.metrics.total_ms)}</span>
-                {m.metrics.tokens_per_sec && <span className="flex items-center gap-1" title="Viteză generare"><Sparkles className="size-3" />{m.metrics.tokens_per_sec} tok/s</span>}
+                {m.metrics.tokens_per_sec && <span className="flex items-center gap-1" title="Viteză generare"><Gauge className="size-3" />{m.metrics.tokens_per_sec} tok/s</span>}
               </div>
             )}
           </div>
@@ -405,27 +352,21 @@ function AssistantMessage({ m, streaming, isLast, onCite, onRegenerate, onAsk }:
   );
 }
 
-/** „Te-ar mai putea interesa…” — întrebări generate din documentele găsite; click = trimitere directă. */
+/** Întrebări înrudite, generate din documentele găsite; click = trimitere directă. */
 function FollowUps({ items, loading, onAsk }: { items?: string[]; loading: boolean; onAsk: (q: string) => void }) {
   return (
-    <div className="mt-4 animate-fade-up">
-      <div className="mb-2 flex items-center gap-1.5 text-[12px] font-semibold tracking-wide text-fg-3 uppercase">
-        <Lightbulb className="size-3.5 text-amber-500" /> Te-ar mai putea interesa
-      </div>
-      <div className="stagger flex flex-col gap-1.5">
+    <div className="mt-4">
+      <div className="mb-1.5 text-[12px] font-semibold tracking-wide text-fg-3 uppercase">Întrebări înrudite</div>
+      <div className="divide-y divide-line rounded-md border border-line bg-surface">
         {loading
           ? [72, 58, 66].map((w, i) => (
-              <div key={i} className="glass flex h-10 items-center gap-3 rounded-xl px-3.5">
-                <span className="size-3.5 rounded-full bg-surface-3" />
-                <span className="h-2.5 animate-pulse rounded-full bg-surface-3" style={{ width: `${w}%`, animationDelay: `${i * 0.15}s` }} />
-              </div>
+              <div key={i} className="flex h-10 items-center px-3.5"><span className="h-2.5 rounded-sm bg-surface-3" style={{ width: `${w}%` }} /></div>
             ))
           : items!.map((q) => (
               <button key={q} onClick={() => onAsk(q)}
-                className="glass group flex min-h-10 items-center gap-3 rounded-xl px-3.5 py-2 text-left text-[13.5px] text-fg-2 shadow-soft transition hover:-translate-y-px hover:border-brand/50 hover:bg-brand-soft/40 hover:text-fg">
-                <CornerDownRight className="size-3.5 shrink-0 text-fg-3 transition group-hover:text-brand" />
+                className="flex min-h-10 w-full items-center gap-3 px-3.5 py-2 text-left text-[13.5px] text-fg-2 transition-colors hover:bg-surface-2 hover:text-fg">
+                <CornerDownRight className="size-3.5 shrink-0 text-fg-3" />
                 <span className="flex-1">{q}</span>
-                <ArrowUp className="size-3.5 shrink-0 rotate-45 text-fg-3 opacity-0 transition group-hover:text-brand group-hover:opacity-100" />
               </button>
             ))}
       </div>
@@ -434,7 +375,7 @@ function FollowUps({ items, loading, onAsk }: { items?: string[]; loading: boole
 }
 
 function IconBtn({ children, ...p }: React.ButtonHTMLAttributes<HTMLButtonElement>) {
-  return <button {...p} className="grid size-7 place-items-center rounded-md transition hover:bg-surface-2 hover:text-fg">{children}</button>;
+  return <button {...p} className="grid size-7 place-items-center rounded-md transition-colors hover:bg-surface-2 hover:text-fg">{children}</button>;
 }
 
 /** Raționamentul modelului (mod thinking): deschis cât timp gândește, apoi pliat. */
@@ -444,14 +385,14 @@ function Thinking({ text, live, ms }: { text: string; live: boolean; ms?: number
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => { if (live && box.current) box.current.scrollTop = box.current.scrollHeight; }, [text, live]);
   return (
-    <div className="mb-3 overflow-hidden rounded-xl border border-line bg-surface-2/50">
+    <div className="mb-3 overflow-hidden rounded-md border border-line bg-surface">
       <button onClick={() => setOpen(!shown)} className="flex w-full items-center gap-2 px-3.5 py-2 text-left text-[12.5px] text-fg-2 hover:text-fg">
-        <Brain className={cx("size-3.5 text-violet-500", live && "animate-pulse")} />
-        <span className="font-medium">{live ? "Raționează…" : `A raționat${ms ? ` ${(ms / 1000).toFixed(1)} s` : ""}`}</span>
+        <Brain className="size-3.5 text-fg-3" />
+        <span className="font-medium">{live ? "Raționament în curs…" : `Raționament${ms ? ` · ${(ms / 1000).toFixed(1)} s` : ""}`}</span>
         <ChevronDown className={cx("ml-auto size-3.5 transition-transform", shown && "rotate-180")} />
       </button>
       {shown && (
-        <div ref={box} className="max-h-56 overflow-y-auto border-t border-line px-3.5 py-2.5 text-[12.5px] leading-relaxed whitespace-pre-wrap text-fg-3 italic">
+        <div ref={box} className="max-h-56 overflow-y-auto border-t border-line px-3.5 py-2.5 text-[12.5px] leading-relaxed whitespace-pre-wrap text-fg-3">
           {text.trim()}
         </div>
       )}

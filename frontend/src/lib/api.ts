@@ -1,9 +1,10 @@
 // Client pentru API-ul FastAPI.
-// "/" = aceeași adresă cu aplicația (în spatele reverse proxy-ului HTTPS); gol = același host, portul 8000.
+// "/" = aceeași adresă cu aplicația (în spatele reverse proxy-ului HTTPS); gol = același host, portul NEXT_PUBLIC_API_PORT (implicit 8000).
+const API_PORT = process.env.NEXT_PUBLIC_API_PORT || "8000";
 export const API_BASE =
   process.env.NEXT_PUBLIC_API_URL === "/" ? "" :
   process.env.NEXT_PUBLIC_API_URL ||
-  (typeof window !== "undefined" ? `${window.location.protocol}//${window.location.hostname}:8000` : "http://localhost:8000");
+  (typeof window !== "undefined" ? `${window.location.protocol}//${window.location.hostname}:${API_PORT}` : `http://localhost:${API_PORT}`);
 
 const TOKEN_KEY = "rag_admin_token";
 export const getToken = () => (typeof window !== "undefined" ? localStorage.getItem(TOKEN_KEY) : null);
@@ -87,7 +88,7 @@ export type SyncStatus = { state: "idle" | "syncing" | "ok" | "error"; progress?
   added?: number; updated?: number; removed?: number; unchanged?: number; last_error?: string | null; objects: number };
 export type SourceType = "s3" | "smb" | "folder" | "sharepoint";
 export type S3Source = {
-  id?: string; type: SourceType; name: string; enabled: boolean; sync_minutes: number; max_file_mb: number;
+  id?: string; type: SourceType; name: string; enabled: boolean; sync_minutes: number; max_file_mb: number; space_id: string;
   secret_key?: string; has_secret?: boolean; status?: SyncStatus; location?: string;
   // S3
   provider: "aws" | "minio" | "other"; endpoint_url: string; region: string; bucket: string; prefix: string;
@@ -97,10 +98,10 @@ export type S3Source = {
   // SharePoint
   tenant_id: string; client_id: string; site_url: string; library: string;
 };
-/** Numele afișat al unui document (pentru cele din S3: numele fișierului, fără sursă/prefix). */
-export const docName = (id: string) => (/^(src|s3):/.test(id) ? id.slice(id.lastIndexOf("/") + 1) : id);
+/** Numele afișat al unui document (pentru bibliotecă și surse externe: numele fișierului, fără prefix). */
+export const docName = (id: string) => (/^(src|s3|lib):/.test(id) ? id.slice(id.lastIndexOf("/") + 1) : id);
 export type Identity = { sub: string; username: string; name: string; email: string; role: "admin" | "user"; groups: GroupRef[]; source: "local" | "ldap" };
-export type Session = { auth_mode: "public" | "ldap"; ldap_enabled: boolean; user: Identity | null; sso_enabled?: boolean };
+export type Session = { auth_mode: "public" | "ldap"; ldap_enabled: boolean; user: Identity | null; sso_enabled?: boolean; library_staff?: boolean };
 export type AccessPolicy = { auth_mode: "public" | "ldap"; admin_groups: GroupRef[]; user_groups: GroupRef[]; documents: Record<string, GroupRef[]> };
 export type LdapConfig = {
   enabled: boolean; preset: "ad" | "openldap"; server_url: string; start_tls: boolean; verify_cert: boolean;
@@ -118,6 +119,7 @@ export type Source = {
 };
 export type ChatEvent =
   | { type: "meta"; model: string; think: boolean; sources: Source[]; retrieval_ms: number; query?: string | null }
+  | { type: "queue"; position: number }
   | { type: "thinking"; t: string }
   | { type: "token"; t: string }
   | { type: "done"; retrieval_ms: number; first_token_ms: number; total_ms: number; thinking_ms?: number | null; tokens?: number; tokens_per_sec?: number; suggestions_pending?: boolean }
@@ -135,8 +137,8 @@ export type Settings = {
   temperature: number; num_ctx: number; max_tokens: number; top_k: number; min_score: number;
   chunk_size: number; chunk_overlap: number; history_turns: number; think: boolean;
   hybrid_search: boolean; rerank: boolean; rewrite_followups: boolean; date_awareness: boolean; suggest_followups: boolean;
-  ocr_enabled: boolean; rerank_mode: "off" | "gpu" | "llm";
-  system_prompt: string; collection: string;
+  ocr_enabled: boolean; rerank_mode: "off" | "gpu" | "llm"; llm_hosts: string[]; llm_parallel: number;
+  system_prompt: string; rules: string[]; collection: string;
 };
 export type ModelInfo = {
   name: string; size: number; modified: string | null; family: string | null; parameters: string | null;
@@ -146,8 +148,32 @@ export type ModelInfo = {
 export type DocInfo = {
   name: string; type: string; size: number; modified: number; chunks: number; pages: number;
   state: "ready" | "queued" | "indexing" | "error" | "pending"; progress: number; error?: string; access?: GroupRef[];
-  display: string; origin: "local" | SourceType; origin_name: string; path: string;
+  display: string; origin: "local" | "library" | SourceType; origin_name: string; path: string; space?: string | null;
 };
+
+// ---------- Bibliotecă ----------
+export type SpaceRole = "reader" | "uploader" | "validator" | "admin";
+export type Space = {
+  id: string; name: string; description: string; readers: GroupRef[]; uploaders: GroupRef[]; validators: GroupRef[];
+  require_approval: boolean; roles?: SpaceRole[]; documents?: number;
+};
+export type VersionStatus = "pending" | "approved" | "rejected" | "superseded" | "withdrawn";
+export type LibVersion = {
+  id: string; doc_id: string; number: number; filename: string; size: number; status: VersionStatus; index_id: string;
+  uploaded_by: string; uploaded_by_name: string; uploaded_at: number; note: string;
+  reviewed_by: string | null; reviewed_by_name: string | null; reviewed_at: number | null; review_comment: string;
+  valid_from: string | null; valid_until: string | null;
+};
+export type LibDocState = "active" | "expired" | "scheduled" | "pending" | VersionStatus | "empty";
+export type LibDoc = {
+  id: string; title: string; space_id: string; space_name: string; state: LibDocState;
+  current: LibVersion | null; pending: LibVersion | null; latest: LibVersion | null; versions: number;
+  created_by: string; created_at: number; can_validate: boolean; can_upload: boolean;
+};
+export type LibEvent = { id: number; ts: number; user: string; user_name: string; action: string; version_id: string | null; detail: string };
+export type LibDocDetail = LibDoc & { all_versions: LibVersion[]; events: LibEvent[] };
+export type LibCounts = { pending: number; mine_pending: number };
+export type LibraryMe = { staff: boolean; admin: boolean; spaces: Space[]; counts: LibCounts };
 export type QueryLog = {
   ts: number; q: string; model: string; answer: string; sources: string[];
   retrieval_ms: number; first_token_ms: number; total_ms: number; tokens?: number; tokens_per_sec?: number;
@@ -171,6 +197,11 @@ export type Monitoring = {
   models: { name: string; vram: number }[]; ollama: boolean;
   indexing_errors: { name: string; error: string }[];
   sources: (SyncStatus & { name: string; type: string })[];
+  llm_hosts: LlmHost[]; queue: number;
+};
+export type LlmHost = {
+  url: string; reachable: boolean; up: boolean; active: number; capacity: number; served: number; errors: number;
+  last_error: string; avg_ms: number | null; has_chat_model: boolean; has_embed_model: boolean;
 };
 
 // ---------- utilitare ----------

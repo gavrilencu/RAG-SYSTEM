@@ -1,10 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Boxes, Brain, Cpu, Download, HardDrive, Power, PowerOff, Star, Trash2 } from "lucide-react";
-import { api, fmtBytes, streamNdjson, type ModelInfo, type Settings } from "@/lib/api";
+import { Download, Plus, Power, PowerOff, Trash2 } from "lucide-react";
+import { api, fmtBytes, streamNdjson, type LlmHost, type ModelInfo, type Settings } from "@/lib/api";
 import { PageTitle } from "@/components/admin/AdminShell";
-import { Badge, Button, Card, CardHeader, Field, Input, Select, Switch, cx, toast } from "@/components/ui";
+import { Badge, Button, Card, CardFooter, CardHeader, Field, Input, Select, SettingRow, Switch, toast } from "@/components/ui";
 
 const SUGGEST = ["qwen3.5:4b", "qwen3.5:9b", "llama3.2:3b", "gemma3:4b", "mistral:7b", "nomic-embed-text", "bge-m3"];
 
@@ -90,67 +90,58 @@ export default function ModelsPage() {
     else { toast(`${name} descărcat cu succes`); setPullName(""); load(); }
   }
 
-  const vram = models?.reduce((a, m) => a + m.vram, 0) ?? 0;
+  const diskTotal = models?.reduce((a, m) => a + m.size, 0) ?? 0;
 
   return (
     <>
-      <PageTitle title="Modele AI" desc="Alege modelele active, gestionează memoria GPU și descarcă modele noi din Ollama." />
+      <PageTitle title="Modele AI" />
+      <AiServers />
 
-      <div className="grid gap-4 lg:grid-cols-5">
-        <Card className="lg:col-span-3">
-          <CardHeader icon={<Star className="size-4" />} title="Configurație activă" desc="Se aplică tuturor utilizatorilor. Utilizatorii nu pot schimba modelul din chat." />
-          <div className="grid gap-4 p-5 sm:grid-cols-2">
-            <Field label="Model de chat (generare)" hint="Modelele mai mici răspund mai repede.">
-              <Select value={chat} onChange={(e) => setChat(e.target.value)}>
-                {chatModels.map((m) => <option key={m.name} value={m.name}>{m.name} · {m.parameters}</option>)}
-              </Select>
-            </Field>
-            <Field label="Model de embedding (căutare)" hint="Schimbarea lui declanșează reindexarea completă.">
-              <Select value={emb} onChange={(e) => setEmb(e.target.value)}>
-                {embModels.map((m) => <option key={m.name} value={m.name.replace(":latest", "")}>{m.name}</option>)}
-              </Select>
-            </Field>
-          </div>
-          <div className="px-5 pb-5">
-            <div className={cx("flex items-center gap-4 rounded-lg border px-4 py-3", think && canThink ? "border-violet-500/40 bg-violet-500/5" : "border-line bg-surface-2/50")}>
-              <div className={cx("grid size-9 place-items-center rounded-lg", think && canThink ? "bg-violet-500/15 text-violet-500" : "bg-surface-3 text-fg-3")}><Brain className="size-[18px]" /></div>
-              <div className="flex-1">
-                <div className="flex items-center gap-2 text-[13px] font-medium">
-                  Mod de raționament (thinking)
-                  <Badge tone={think && canThink ? "brand" : "neutral"}>{think && canThink ? "Pornit" : "Oprit"}</Badge>
-                </div>
-                <div className="mt-0.5 text-xs text-fg-3">
-                  {canThink
-                    ? "Modelul gândește înainte să răspundă: răspunsuri mai bune la întrebări complexe, dar de câteva ori mai lent. Utilizatorii văd raționamentul în timp real."
-                    : `${chat || "Modelul selectat"} nu suportă modul thinking — va răspunde direct.`}
-                </div>
-              </div>
-              <Switch checked={!!think && canThink} onChange={(v) => canThink && setThink(v)} />
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Card className="flex flex-col">
+          <CardHeader title="Configurație activă" hint="Se aplică tuturor utilizatorilor." />
+          <div className="flex-1 space-y-4 p-4">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Model de chat">
+                <Select value={chat} onChange={(e) => setChat(e.target.value)}>
+                  {chatModels.map((m) => <option key={m.name} value={m.name}>{m.name} · {m.parameters}</option>)}
+                </Select>
+              </Field>
+              <Field label="Model de embedding" hint="Schimbarea lui reindexează toate documentele.">
+                <Select value={emb} onChange={(e) => setEmb(e.target.value)}>
+                  {embModels.map((m) => <option key={m.name} value={m.name.replace(":latest", "")}>{m.name}</option>)}
+                </Select>
+              </Field>
             </div>
+            <SettingRow title="Mod de raționament" hint={canThink ? "Răspunsuri mai bune la întrebări complexe, dar mai lente." : "Modelul selectat nu suportă acest mod."}>
+              <Switch checked={!!think && canThink} disabled={!canThink} onChange={(v) => canThink && setThink(v)} />
+            </SettingRow>
           </div>
-          <div className="flex items-center justify-end gap-2 border-t border-line px-5 py-3">
-            {dirty && <span className="mr-auto text-xs text-warn">Modificări nesalvate</span>}
+          <CardFooter>
+            {dirty && <span className="mr-auto text-[12.5px] text-warn">Modificări nesalvate</span>}
             <Button variant="primary" size="sm" disabled={!dirty} loading={saving} onClick={saveActive}>Aplică</Button>
-          </div>
+          </CardFooter>
         </Card>
 
-        <Card className="lg:col-span-2">
-          <CardHeader icon={<Download className="size-4" />} title="Descarcă model nou" desc="Din biblioteca Ollama (ollama.com/library)" />
-          <div className="p-5">
-            <div className="flex gap-2">
-              <Input value={pullName} onChange={(e) => setPullName(e.target.value)} placeholder="ex. gemma3:4b" disabled={!!pull}
-                onKeyDown={(e) => e.key === "Enter" && startPull()} />
-              <Button variant="primary" onClick={startPull} disabled={!pullName.trim() || !!pull}><Download className="size-4" /></Button>
-            </div>
+        <Card className="flex flex-col">
+          <CardHeader title="Descărcare model" hint="Din biblioteca Ollama (ollama.com/library)." />
+          <div className="flex-1 space-y-4 p-4">
+            <Field label="Nume model">
+              <div className="flex gap-2">
+                <Input value={pullName} onChange={(e) => setPullName(e.target.value)} placeholder="ex. gemma3:4b" disabled={!!pull}
+                  onKeyDown={(e) => e.key === "Enter" && startPull()} className="font-mono text-[13px]" />
+                <Button variant="primary" onClick={startPull} disabled={!pullName.trim() || !!pull}><Download className="size-4" /> Descarcă</Button>
+              </div>
+            </Field>
             {pull ? (
-              <div className="mt-4">
-                <div className="mb-1.5 flex justify-between text-xs"><span className="truncate text-fg-2">{pull.status}</span><span className="tabular-nums">{pull.pct ?? 0}%</span></div>
-                <div className="h-2 overflow-hidden rounded-full bg-surface-2"><div className="h-full rounded-full bg-brand transition-all" style={{ width: `${pull.pct ?? 0}%` }} /></div>
+              <div>
+                <div className="mb-1.5 flex justify-between text-[12px]"><span className="truncate text-fg-2">{pull.status}</span><span className="tabular-nums">{pull.pct ?? 0}%</span></div>
+                <div className="h-1.5 overflow-hidden rounded-sm bg-surface-3"><div className="h-full bg-brand" style={{ width: `${pull.pct ?? 0}%` }} /></div>
               </div>
             ) : (
-              <div className="mt-3 flex flex-wrap gap-1.5">
+              <div className="flex flex-wrap gap-1.5">
                 {SUGGEST.filter((s) => !models?.some((m) => m.name === s || m.name === s + ":latest")).map((s) => (
-                  <button key={s} onClick={() => setPullName(s)} className="rounded-md border border-line bg-surface-2 px-2 py-0.5 font-mono text-[11.5px] text-fg-2 hover:border-brand/50 hover:text-fg">{s}</button>
+                  <button key={s} onClick={() => setPullName(s)} className="rounded-sm border border-line bg-surface-2 px-2 py-0.5 font-mono text-[12px] text-fg-2 hover:border-brand/50 hover:text-fg">{s}</button>
                 ))}
               </div>
             )}
@@ -159,55 +150,36 @@ export default function ModelsPage() {
       </div>
 
       <Card className="mt-4">
-        <CardHeader icon={<Boxes className="size-4" />} title="Modele instalate"
-          desc={models ? `${models.length} modele · ${fmtBytes(models.reduce((a, m) => a + m.size, 0))} pe disc · ${fmtBytes(vram)} încărcat în VRAM` : "Se încarcă…"} />
+        <CardHeader title="Modele instalate" action={models && <span className="text-[12px] text-fg-3">{models.length} · {fmtBytes(diskTotal)}</span>} />
         <div className="overflow-x-auto">
-          <table className="w-full text-[13px]">
+          <table className="data-table">
             <thead>
-              <tr className="border-b border-line text-left text-xs text-fg-3">
-                <th className="px-5 py-2.5 font-medium">Model</th>
-                <th className="px-3 py-2.5 font-medium">Tip</th>
-                <th className="px-3 py-2.5 font-medium">Parametri</th>
-                <th className="px-3 py-2.5 font-medium">Dimensiune</th>
-                <th className="px-3 py-2.5 font-medium">Stare</th>
-                <th className="px-5 py-2.5 text-right font-medium">Acțiuni</th>
-              </tr>
+              <tr><th>Model</th><th>Tip</th><th>Parametri</th><th className="num">Dimensiune</th><th>Stare</th><th className="num">Acțiuni</th></tr>
             </thead>
             <tbody>
               {models?.map((m) => {
                 const base = m.name.replace(":latest", "");
                 const active = settings && (m.name === settings.chat_model || base === settings.embed_model || m.name === settings.embed_model);
                 return (
-                  <tr key={m.name} className="border-b border-line last:border-0 hover:bg-surface-2/50">
-                    <td className="px-5 py-3">
-                      <div className="flex items-center gap-2.5">
-                        <div className={cx("grid size-8 place-items-center rounded-lg", m.kind === "chat" ? "bg-brand-soft text-brand" : "bg-surface-2 text-fg-2")}>
-                          {m.kind === "chat" ? <Cpu className="size-4" /> : <HardDrive className="size-4" />}
-                        </div>
-                        <div>
-                          <div className="flex items-center gap-2 font-medium">{m.name} {active && <Badge tone="brand"><Star className="size-2.5 fill-current" /> Activ</Badge>}</div>
-                          <div className="text-xs text-fg-3">{m.family} · {m.capabilities.filter((c) => c !== "completion").join(", ") || "text"}</div>
-                        </div>
-                      </div>
+                  <tr key={m.name}>
+                    <td>
+                      <div className="flex items-center gap-2 font-medium">{m.name} {active && <Badge tone="brand">Activ</Badge>}</div>
+                      <div className="text-[12px] text-fg-3">{m.family} · {m.capabilities.filter((c) => c !== "completion").join(", ") || "text"}</div>
                     </td>
-                    <td className="px-3 py-3"><Badge tone={m.kind === "chat" ? "brand" : "neutral"}>{m.kind === "chat" ? "Chat" : "Embedding"}</Badge></td>
-                    <td className="px-3 py-3 text-fg-2">{m.parameters} <span className="text-fg-3">· {m.quantization}</span></td>
-                    <td className="px-3 py-3 text-fg-2 tabular-nums">{fmtBytes(m.size)}</td>
-                    <td className="px-3 py-3">
-                      {m.loaded ? <Badge tone="ok"><span className="size-1.5 rounded-full bg-ok" /> În VRAM · {fmtBytes(m.vram)}</Badge> : <Badge>Pe disc</Badge>}
-                    </td>
-                    <td className="px-5 py-3">
-                      <div className="flex justify-end gap-1.5">
+                    <td className="text-fg-2">{m.kind === "chat" ? "Chat" : "Embedding"}</td>
+                    <td className="text-fg-2">{m.parameters} <span className="text-fg-3">· {m.quantization}</span></td>
+                    <td className="num text-fg-2">{fmtBytes(m.size)}</td>
+                    <td>{m.loaded ? <Badge tone="ok">În VRAM · {fmtBytes(m.vram)}</Badge> : <Badge>Pe disc</Badge>}</td>
+                    <td>
+                      <div className="flex justify-end gap-1">
                         {m.kind === "chat" && !active && (
-                          <Button size="sm" variant="secondary" loading={busy === m.name + "activate"} onClick={() => activate(m.name)} title="Folosește acest model pentru toți utilizatorii">
-                            <Star className="size-3.5" /> Activează
-                          </Button>
+                          <Button size="sm" loading={busy === m.name + "activate"} onClick={() => activate(m.name)}>Activează</Button>
                         )}
                         {m.loaded
                           ? <Button size="sm" variant="ghost" loading={busy === m.name + "unload"} onClick={() => action(m.name, "unload")} title="Eliberează memoria GPU"><PowerOff className="size-3.5" /> Descarcă</Button>
                           : <Button size="sm" variant="ghost" loading={busy === m.name + "load"} onClick={() => action(m.name, "load")} title="Încarcă în GPU"><Power className="size-3.5" /> Încarcă</Button>}
                         <Button size="sm" variant="ghost" disabled={!!active} loading={busy === m.name + "delete"} onClick={() => action(m.name, "delete")}
-                          title={active ? "Modelul este activ" : "Șterge modelul"} className="hover:text-err"><Trash2 className="size-3.5" /></Button>
+                          title={active ? "Modelul este activ" : "Șterge"} className="hover:text-err"><Trash2 className="size-3.5" /></Button>
                       </div>
                     </td>
                   </tr>
@@ -218,5 +190,83 @@ export default function ModelsPage() {
         </div>
       </Card>
     </>
+  );
+}
+
+/** Serverele Ollama (ex. două Mac-uri): întrebările sunt distribuite pe serverul cel mai liber; un server căzut e ocolit automat. */
+function AiServers() {
+  const [hosts, setHosts] = useState<LlmHost[]>([]);
+  const [urls, setUrls] = useState<string[]>([]);
+  const [parallel, setParallel] = useState(1);
+  const [queue, setQueue] = useState(0);
+  const [saved, setSaved] = useState("");
+  const [newUrl, setNewUrl] = useState("");
+  const [tests, setTests] = useState<Record<string, { ok: boolean; error?: string; tokens_per_sec?: number | null; load_and_reply_s?: number }>>({});
+  const [busy, setBusy] = useState("");
+
+  const load = useCallback(async (initial = false) => {
+    try {
+      const r = await api<{ hosts: LlmHost[]; parallel: number; queue: number }>("/api/admin/llm");
+      setHosts(r.hosts); setQueue(r.queue);
+      if (initial) { setUrls(r.hosts.map((h) => h.url)); setParallel(r.parallel); setSaved(JSON.stringify([r.hosts.map((h) => h.url), r.parallel])); }
+    } catch (e) { toast((e as Error).message, "err"); }
+  }, []);
+  useEffect(() => { const f = setTimeout(() => load(true), 0); const t = setInterval(() => load(false), 5000); return () => { clearTimeout(f); clearInterval(t); }; }, [load]);
+
+  const dirty = JSON.stringify([urls, parallel]) !== saved;
+  const byUrl = Object.fromEntries(hosts.map((h) => [h.url, h]));
+
+  async function test(url: string) {
+    setBusy(url);
+    try { const r = await api<{ ok: boolean; error?: string }>("/api/admin/llm/test", { method: "POST", json: { url } }); setTests((t) => ({ ...t, [url]: r })); }
+    catch (e) { setTests((t) => ({ ...t, [url]: { ok: false, error: (e as Error).message } })); }
+    setBusy("");
+  }
+  async function save() {
+    setBusy("save");
+    try {
+      await api("/api/admin/settings", { method: "PUT", json: { llm_hosts: urls, llm_parallel: parallel } });
+      setSaved(JSON.stringify([urls, parallel]));
+      toast("Serverele AI au fost salvate. Modelul se încarcă pe fiecare server.");
+      load(false);
+    } catch (e) { toast((e as Error).message, "err"); }
+    setBusy("");
+  }
+
+  return (
+    <Card className="mb-4">
+      <CardHeader title="Servere AI" hint="Fiecare întrebare merge la serverul cel mai liber; un server indisponibil e ocolit automat."
+        action={<Badge tone={queue ? "warn" : "ok"}>{queue ? `${queue} în așteptare` : "Fără coadă"}</Badge>} />
+      <div className="overflow-x-auto">
+        <table className="data-table">
+          <thead><tr><th>Server</th><th>Stare</th><th>Încărcare</th><th>Test</th><th className="num">Acțiuni</th></tr></thead>
+          <tbody>
+            {urls.map((u) => {
+              const h = byUrl[u]; const t = tests[u];
+              return (
+                <tr key={u}>
+                  <td className="font-mono text-[12.5px]">{u}</td>
+                  <td>{!h ? <Badge>Nesalvat</Badge> : !h.up ? <Badge tone="err">Indisponibil</Badge> : !h.has_chat_model ? <Badge tone="err">Lipsește modelul</Badge> : <Badge tone="ok">Activ</Badge>}</td>
+                  <td className="text-fg-2">{h?.up ? `${h.active}/${h.capacity} · ${h.served} răspunsuri${h.avg_ms ? ` · ${(h.avg_ms / 1000).toFixed(1)} s` : ""}` : <span className="text-fg-3">{h?.last_error || "—"}</span>}</td>
+                  <td className="max-w-[260px] truncate">{t ? <span className={t.ok ? "text-ok" : "text-err"}>{t.ok ? `${t.tokens_per_sec ?? "?"} tok/s` : t.error}</span> : <span className="text-fg-3">—</span>}</td>
+                  <td>
+                    <div className="flex justify-end gap-1">
+                      <Button size="sm" variant="ghost" loading={busy === u} onClick={() => test(u)}>Testează</Button>
+                      <Button size="sm" variant="ghost" disabled={urls.length === 1} className="hover:text-err" onClick={() => setUrls(urls.filter((x) => x !== u))} title="Elimină"><Trash2 className="size-3.5" /></Button>
+                    </div>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      <div className="grid gap-3 border-t border-line p-4 sm:grid-cols-[1fr_180px_auto_auto] sm:items-end">
+        <Field label="Server nou"><Input value={newUrl} onChange={(e) => setNewUrl(e.target.value)} placeholder="http://mac2.local:11434" className="font-mono text-[13px]" /></Field>
+        <Field label="Simultan / server" hint="Corespunde OLLAMA_NUM_PARALLEL pe fiecare server."><Input type="number" min={1} max={16} value={parallel} onChange={(e) => setParallel(Math.max(1, +e.target.value))} /></Field>
+        <Button onClick={() => { const u = newUrl.trim().replace(/\/$/, ""); if (u && !urls.includes(u)) setUrls([...urls, u]); setNewUrl(""); }} disabled={!newUrl.trim()}><Plus className="size-4" /> Adaugă</Button>
+        <Button variant="primary" disabled={!dirty} loading={busy === "save"} onClick={save}>Salvează</Button>
+      </div>
+    </Card>
   );
 }

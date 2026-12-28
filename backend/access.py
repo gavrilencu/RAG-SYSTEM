@@ -46,25 +46,42 @@ def role_for(group_dns: list[str], p: Policy | None = None) -> str | None:
         return "admin"
     if not p.user_groups or any(_norm(g.dn) in mine for g in p.user_groups):
         return "user"
+    import library
+    if mine & library.staff_groups():        # contributorii / validatorii unui spațiu intră în aplicație
+        return "user"
     return None
 
 
 def allowed_sources(identity: dict | None, all_sources: list[str], p: Policy | None = None) -> set[str]:
-    """Documentele vizibile: administratorii văd tot; ceilalți doar documentele fără restricții
-    sau restricționate la o grupă din care fac parte; anonimii (mod public) doar pe cele fără restricții."""
+    """Documentele folosite în răspunsuri pentru această identitate:
+    - biblioteca: versiunea activă, aprobată, valabilă azi, dintr-un spațiu unde e cititor (și pentru administratori);
+    - surse externe: dacă e cititor în spațiul sursei;
+    - fișiere încărcate manual (rămase de dinainte de bibliotecă): ACL-ul vechi pe grupe."""
+    import library, storage
     p = p or load()
-    if identity and identity.get("role") == "admin":
-        return set(all_sources)
+    admin = bool(identity) and identity.get("role") == "admin"
     mine = {_norm(g["dn"]) for g in (identity or {}).get("groups", [])}
+    lib = library.visible(identity)
+    readable = {sp["id"] for sp in library.spaces() if "reader" in library.roles(identity, sp)}
+    spaces_of = storage.source_spaces()
     out = set()
     for src in all_sources:
+        if src.startswith("lib:"):
+            if src in lib:
+                out.add(src)
+            continue
+        ref = storage.parse_id(src)
+        if ref:
+            sid = spaces_of.get(ref[0], "general")
+            if admin or sid in readable or library.space(sid) is None:
+                out.add(src)
+            continue
         acl = p.documents.get(src) or []
-        if not acl or any(_norm(g.dn) in mine for g in acl):
+        if admin or not acl or any(_norm(g.dn) in mine for g in acl):
             out.add(src)
     return out
 
 
-# ---------- registrul utilizatorilor care s-au autentificat ----------
 def _users() -> dict:
     return json.loads(USERS_FILE.read_text("utf-8")) if USERS_FILE.exists() else {}
 

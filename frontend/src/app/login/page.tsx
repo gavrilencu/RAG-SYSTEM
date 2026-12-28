@@ -3,10 +3,9 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { ArrowLeft, ArrowRight, Loader2, Lock, MonitorCheck, ShieldCheck, User } from "lucide-react";
+import { ArrowLeft, Loader2 } from "lucide-react";
 import { API_BASE, api, setToken, type Identity, type Session } from "@/lib/api";
-import { Button, Input, Logo, ThemeToggle } from "@/components/ui";
-import { Aurora, Orb, Tilt } from "@/components/fx";
+import { Button, Field, Input, Logo, ThemeToggle } from "@/components/ui";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -19,7 +18,7 @@ export default function LoginPage() {
     setToken(r.token);
     const next = new URLSearchParams(location.search).get("next");
     const safe = next && next.startsWith("/") && !next.startsWith("//") ? next : null;   // fără redirecționări externe
-    router.push(safe && !(safe.startsWith("/admin") && r.user.role !== "admin") ? safe : r.user.role === "admin" && !isRequired ? "/admin" : "/");
+    router.push(safe && !(safe.startsWith("/admin") && !safe.startsWith("/admin/library") && r.user.role !== "admin") ? safe : r.user.role === "admin" && !isRequired ? "/admin" : "/");
   }
 
   /** Login automat cu contul Windows: browserul răspunde singur la „WWW-Authenticate: Negotiate” cu tichetul Kerberos. */
@@ -61,73 +60,47 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="relative grid h-full overflow-hidden bg-bg lg:grid-cols-2">
-      <Aurora />
-      <div className="absolute top-4 right-4 z-20"><ThemeToggle /></div>
+    <div className="flex h-full flex-col overflow-y-auto bg-bg">
+      <header className="flex h-14 shrink-0 items-center gap-2.5 border-b border-line bg-surface px-4 sm:px-6">
+        <Logo size={28} />
+        <span className="flex-1 truncate text-[14px] font-semibold">Knowledge Assistant</span>
+        <ThemeToggle />
+      </header>
 
-      {/* Scena 3D */}
-      <div className="relative hidden items-center justify-center lg:flex">
-        <div className="absolute size-[520px] rounded-full bg-brand/15 blur-3xl" />
-        <Orb className="relative size-[560px]" density={1.2} />
-        <div className="absolute bottom-12 left-12 max-w-sm">
-          <div className="text-gradient text-3xl font-semibold tracking-tight">Cunoașterea companiei, la o întrebare distanță.</div>
-          <p className="mt-2 text-sm text-fg-2">Modele AI rulate integral pe infrastructura internă. Nicio dată nu părăsește organizația.</p>
-        </div>
-      </div>
-
-      {/* Autentificare */}
-      <div className="relative z-10 flex items-center justify-center px-4">
-        <div className="w-full max-w-[400px] animate-fade-up">
-          <div className="mb-7 flex flex-col items-center text-center">
-            <Logo size={52} />
-            <h1 className="mt-4 text-[22px] font-semibold tracking-tight">{ldap ? "Autentificare" : "Consola de administrare"}</h1>
-            <p className="mt-1 text-[13px] text-fg-3">
-              {ldap ? "Folosește contul tău de domeniu (același ca la Windows)." : "Configurează modelele AI, documentele și comportamentul asistentului."}
-            </p>
-          </div>
-          <Tilt max={4} className="glass-strong rounded-2xl shadow-pop">
+      <div className="flex flex-1 items-center justify-center px-4 py-10">
+        <div className="w-full max-w-[380px]">
+          <div className="rounded-md border border-line bg-surface">
+            <div className="border-b border-line px-6 py-4">
+              <h1 className="text-[16px] font-semibold">{ldap ? "Autentificare" : "Administrare"}</h1>
+            </div>
             {sso.state === "trying" ? (
-              <div className="flex flex-col items-center gap-3 p-10 text-center">
-                <Loader2 className="size-7 animate-spin text-brand" />
-                <div className="font-semibold">Te autentificăm cu contul Windows…</div>
-                <p className="text-[12.5px] text-fg-3">Fără parolă, folosind sesiunea din domeniu.</p>
+              <div className="flex items-center justify-center gap-2.5 px-6 py-10 text-[13.5px] text-fg-2">
+                <Loader2 className="size-4 animate-spin" /> Autentificare cu contul Windows…
               </div>
             ) : (
-            <form onSubmit={submit} className="p-7">
-              {sso.state === "failed" && (
-                <div className="mb-5 rounded-xl border border-warn/30 bg-warn/10 px-3.5 py-2.5 text-[12.5px] text-fg-2">
-                  <div className="flex items-center gap-1.5 font-semibold text-warn"><MonitorCheck className="size-4" /> Autentificarea automată nu a reușit</div>
-                  <p className="mt-0.5">{sso.msg} Folosește utilizatorul și parola.</p>
-                  <button type="button" onClick={() => trySso(required)} className="mt-1 font-medium text-brand hover:underline">Reîncearcă automat</button>
-                </div>
-              )}
-              {ldap && (
-                <>
-                  <label className="mb-1.5 block text-[13px] font-medium">Utilizator</label>
-                  <div className="relative mb-4">
-                    <User className="pointer-events-none absolute top-3 left-3 size-4 text-fg-3" />
-                    <Input autoFocus autoComplete="username" value={username} onChange={(e) => setUsername(e.target.value)} className="h-10 bg-surface/70 pl-9" placeholder="prenume.nume" />
+              <form onSubmit={submit} className="space-y-4 px-6 py-5">
+                {sso.state === "failed" && (
+                  <div className="rounded-md border border-warn/30 bg-warn/10 px-3 py-2.5 text-[12.5px] text-fg-2">
+                    <div className="font-medium text-warn">Autentificarea automată nu a reușit</div>
+                    {sso.msg && <div className="mt-0.5">{sso.msg}</div>}
+                    <button type="button" onClick={() => trySso(required)} className="mt-1 font-medium text-brand hover:underline">Reîncearcă</button>
                   </div>
-                </>
-              )}
-              <label className="mb-1.5 block text-[13px] font-medium">{ldap ? "Parolă" : "Parolă administrator"}</label>
-              <div className="relative">
-                <Lock className="pointer-events-none absolute top-2.5 left-3 size-4 text-fg-3" />
-                <Input type="password" autoFocus={!ldap} autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} className="h-10 bg-surface/70 pl-9" placeholder="••••••••" />
-              </div>
-              {error && <p className="mt-2 text-[13px] text-err">{error}</p>}
-              <Button variant="primary" className="mt-5 h-10 w-full bg-gradient-to-r from-brand to-indigo-500 shadow-[0_8px_20px_-8px] shadow-brand/60" loading={loading} disabled={!password}>
-                Autentificare <ArrowRight className="size-4" />
-              </Button>
-              <div className="mt-5 flex items-center justify-center gap-1.5 text-xs text-fg-3">
-                <ShieldCheck className="size-3.5 text-ok" /> Sesiune criptată · expiră după 12 ore
-              </div>
-              {ldap && <p className="mt-3 text-center text-[11.5px] text-fg-3">Acces de urgență: utilizator <code className="font-mono text-fg-2">admin</code> + parola locală.</p>}
-            </form>
+                )}
+                {ldap && (
+                  <Field label="Utilizator">
+                    <Input autoFocus autoComplete="username" value={username} onChange={(e) => setUsername(e.target.value)} placeholder="prenume.nume" />
+                  </Field>
+                )}
+                <Field label="Parolă" hint={ldap ? "Contul de domeniu. Acces de urgență: utilizatorul admin cu parola locală." : undefined}>
+                  <Input type="password" autoFocus={!ldap} autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+                </Field>
+                {error && <p className="text-[13px] text-err">{error}</p>}
+                <Button type="submit" variant="primary" className="w-full" loading={loading} disabled={!password}>Autentificare</Button>
+              </form>
             )}
-          </Tilt>
+          </div>
           {!required && (
-            <Link href="/" className="mt-6 flex items-center justify-center gap-1.5 text-[13px] text-fg-2 hover:text-fg">
+            <Link href="/" className="mt-4 flex items-center justify-center gap-1.5 text-[13px] text-fg-2 hover:text-fg">
               <ArrowLeft className="size-3.5" /> Înapoi la asistent
             </Link>
           )}

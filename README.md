@@ -165,7 +165,7 @@ Totul se configurează din *Admin → Utilizatori și acces*:
    - *Utilizatori ai asistentului* pot pune întrebări; dacă nu alegi nicio grupă, are acces orice cont autentificat.
    Grupele imbricate din AD sunt recunoscute.
 3. **Mod de acces:** *Public* (implicit) sau *Doar utilizatori autentificați*.
-4. **Acces pe document** (*Admin → Documente*, coloana „Acces”): un document poate fi restricționat la anumite grupe. Filtrarea se aplică la căutare, deci cine nu are acces nu primește fragmente din document în răspunsuri și nu îl poate deschide prin link.
+4. **Acces pe spații:** vezi secțiunea următoare. Filtrarea se aplică la căutare, deci cine nu are acces nu primește fragmente din document în răspunsuri și nu îl poate deschide prin link.
 
 Detalii de securitate:
 - Contul local `admin` rămâne mereu disponibil ca **acces de urgență**.
@@ -174,6 +174,27 @@ Detalii de securitate:
 - După 5 încercări eșuate de autentificare, contul se blochează 5 minute.
 - Parolele goale și injecția în filtrele LDAP sunt respinse.
 - Butonul *Verifică accesul unui utilizator* arată rolul și documentele pe care le-ar vedea oricine din director.
+
+## Bibliotecă: spații, aprobare, versiuni, valabilitate
+
+Documentele sunt organizate pe **spații** (departamente sau domenii). Spațiile se creează din *Admin → Spații și roluri*. Pentru fiecare spațiu, rolurile se atribuie pe grupe LDAP:
+
+| Rol | Ce poate |
+|---|---|
+| Cititor | primește răspunsuri din documentele spațiului (nicio grupă = toți utilizatorii) |
+| Contributor | încarcă documente și versiuni noi |
+| Validator | aprobă sau respinge (cu motiv), setează valabilitatea, retrage documente |
+
+Reguli:
+- **Fluxul:** un document încărcat intră *în așteptare* și **nu este indexat** până nu îl aprobă un validator.
+- **Principiul celor 4 ochi:** nimeni nu își poate aproba propriul document, nici administratorul.
+- **Versiuni:** la aprobarea unei versiuni noi, cea veche devine *înlocuită* și iese din căutare. Rămâne în istoric.
+- **Valabilitate:** se verifică la fiecare întrebare. Un document expirat nu mai este folosit deloc (nici pentru administratori), iar prelungirea îl reactivează imediat, fără reindexare.
+- **Audit:** jurnalul fiecărui document arată cine a încărcat, aprobat, respins sau retras, când și cu ce comentariu.
+- **Consola:** contributorii și validatorii văd doar pagina *Bibliotecă*, cu spațiile lor.
+- **Surse externe:** S3, SMB și SharePoint se atașează unui spațiu și sunt considerate aprobate.
+- **Migrare:** la prima pornire, documentele existente din `data/docs/` sunt mutate în spațiul *General* ca v1 aprobată. Originalele rămân în `data/docs.migrat/`.
+- **Stocare:** datele bibliotecii sunt în `data/library.db` (SQLite) și `data/library/` și sunt incluse în backup.
 
 ## Calitatea răspunsurilor
 

@@ -6,9 +6,9 @@ import math, re, threading, unicodedata
 from collections import Counter, defaultdict
 from datetime import date
 
-import ollama
 
 import config
+import llm
 
 # ======================= BM25 (căutare după cuvinte cheie) =======================
 _WORD = re.compile(r"\d+(?:[.,]\d+)*%?|[^\W\d_]+", re.U)
@@ -108,7 +108,7 @@ def llm_rerank(question: str, candidates: list[dict], keep: int) -> list[dict]:
               f"Returnează ID-urile fragmentelor care conțin informația necesară pentru răspuns, "
               f"de la cel mai relevant la cel mai puțin relevant (maxim {keep}). Ignoră fragmentele irelevante.")
     try:
-        r = ollama.chat(model=s.chat_model, messages=[{"role": "user", "content": prompt}], format=RERANK_SCHEMA,
+        r = llm.chat(model=s.chat_model, messages=[{"role": "user", "content": prompt}], format=RERANK_SCHEMA,
                         think=False, keep_alive=-1, options={"num_ctx": s.num_ctx, "temperature": 0, "num_predict": 80})
         import json
         ids = [i - 1 for i in json.loads(r.message.content).get("ids", []) if 1 <= i <= len(candidates)]
@@ -133,7 +133,7 @@ def rewrite_query(question: str, history: list[dict]) -> str:
               "subiectul la care se referă (produs, serviciu, card etc.). Dacă este deja completă, returneaz-o neschimbată. "
               "Răspunde DOAR cu întrebarea rescrisă.")
     try:
-        r = ollama.chat(model=s.chat_model, messages=[{"role": "user", "content": prompt}], think=False, keep_alive=-1,
+        r = llm.chat(model=s.chat_model, messages=[{"role": "user", "content": prompt}], think=False, keep_alive=-1,
                         options={"num_ctx": s.num_ctx, "temperature": 0, "num_predict": 100})
         out = r.message.content.strip().strip('"„”').splitlines()[0].strip()
         return out if 5 < len(out) < 400 else question
@@ -201,7 +201,7 @@ def suggest_questions(question: str, answer: str, hits: list[dict], n: int = 3) 
     )
     try:
         import json
-        r = ollama.chat(model=s.chat_model, messages=[{"role": "user", "content": prompt}], format=SUGGEST_SCHEMA,
+        r = llm.chat(model=s.chat_model, messages=[{"role": "user", "content": prompt}], format=SUGGEST_SCHEMA,
                         think=False, keep_alive=-1, options={"num_ctx": s.num_ctx, "temperature": 0.4, "num_predict": 200})
         items = json.loads(r.message.content).get("questions", [])
     except Exception as e:

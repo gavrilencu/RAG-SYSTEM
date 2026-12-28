@@ -29,6 +29,7 @@ class Source(BaseModel):
     enabled: bool = True
     sync_minutes: int = Field(15, ge=1, le=1440)
     max_file_mb: int = Field(100, ge=1, le=2048)
+    space_id: str = "general"                   # spațiul bibliotecii: cine îl poate citi vede documentele sursei
     secret_key: str = ""                        # S3 secret / parolă SMB / client secret — criptat pe disc
     # --- S3 ---
     provider: str = "aws"
@@ -142,6 +143,10 @@ def cached_docs() -> list[str]:
 
 def source_names() -> dict[str, str]:
     return {s.id: s.name for s in load()}
+
+
+def source_spaces() -> dict[str, str]:
+    return {s.id: s.space_id for s in load()}
 
 
 def source_types() -> dict[str, str]:

@@ -7,6 +7,7 @@ import chromadb, ollama
 from pypdf import PdfReader
 
 import config
+import llm
 import retrieval as R
 
 INDEX_VERSION = 5          # crește la schimbarea modului de extragere -> reindexare automată la pornire
@@ -54,7 +55,7 @@ def split(text: str, size: int, overlap: int):
 
 
 def embed(texts: list[str]) -> list[list[float]]:
-    return ollama.embed(model=config.get().embed_model, input=texts, keep_alive=-1)["embeddings"]
+    return llm.embed(model=config.get().embed_model, input=texts, keep_alive=-1)["embeddings"]
 
 
 # ---------- coadă de indexare ----------
@@ -69,13 +70,25 @@ def file_hash(p: Path) -> str:
 def doc_path(did: str) -> Path:
     """Identificator document -> fișier local (încărcat manual sau din cache-ul S3)."""
     import storage
+    if did.startswith("lib:"):
+        import library
+        vid, _, name = did[4:].partition("/")
+        return library.version_path(vid, name)
     ref = storage.parse_id(did)
     return storage.local_path(*ref) if ref else config.DOCS_DIR / Path(did).name
 
 
 def display_name(did: str) -> str:
     import storage
-    return did.rsplit("/", 1)[-1] if storage.parse_id(did) else did
+    return did.rsplit("/", 1)[-1] if did.startswith("lib:") or storage.parse_id(did) else did
+
+
+def remove_from_index(did: str):
+    """Scoate un document din index (versiune înlocuită/retrasă), fără a-i șterge fișierul."""
+    with _db_lock:
+        collection().delete(where={"source": did})
+    R.invalidate()
+    status.pop(did, None)
 
 
 def index_file(did: str, force=False):
@@ -131,7 +144,15 @@ def _worker():
         name, force = _jobs.get()
         try:
             if doc_path(name).exists():
-                index_file(name, force)
+                for attempt in range(30):        # serverul AI pornește mai greu decât aplicația: aștept până la ~5 min
+                    try:
+                        index_file(name, force)
+                        break
+                    except llm.Busy:
+                        if attempt == 29:
+                            raise
+                        status[name] = {"state": "queued", "progress": 0, "error": "Se așteaptă serverul AI…"}
+                        time.sleep(10)
         except Exception as e:
             status[name] = {"state": "error", "progress": 0, "error": str(e)}
             print(f"[index] {name}: {e}")
@@ -176,18 +197,27 @@ def list_documents():
     for m in metas:
         counts[m["source"]] = counts.get(m["source"], 0) + 1
         pages[m["source"]] = max(pages.get(m["source"], 0), m.get("page") or 0)
-    names, types = storage.source_names(), storage.source_types()
+    import library
+    names, types, src_space = storage.source_names(), storage.source_types(), storage.source_spaces()
+    space_names = {sp["id"]: sp["name"] for sp in library.spaces()}
     out = []
     for did in all_sources():
         p = doc_path(did)
         if not p.exists():
             continue
         ref = storage.parse_id(did)
+        lib = library.space_of_index_id(did) if did.startswith("lib:") else None
+        if lib:
+            origin, origin_name, path, space = "library", lib["space"]["name"], lib["title"], lib["space"]["name"]
+        elif ref:
+            origin, origin_name, path = types.get(ref[0], "s3"), names.get(ref[0], "Sursă externă"), ref[1]
+            space = space_names.get(src_space.get(ref[0], "general"))
+        else:
+            origin, origin_name, path, space = "local", "Încărcat manual", did, None
         st = status.get(did) or {"state": "ready" if counts.get(did) else "pending", "progress": 0}
         out.append({"name": did, "display": display_name(did), "type": p.suffix[1:].lower(), "size": p.stat().st_size,
                     "modified": int(p.stat().st_mtime), "chunks": counts.get(did, 0), "pages": pages.get(did, 0),
-                    "origin": types.get(ref[0], "s3") if ref else "local", "origin_name": names.get(ref[0], "Sursă externă") if ref else "Încărcat manual",
-                    "path": ref[1] if ref else did, **st})
+                    "origin": origin, "origin_name": origin_name, "path": path, "space": space, **st})
     return sorted(out, key=lambda d: (d["origin"] != "local", d["display"].lower()))
 
 
@@ -210,10 +240,10 @@ def _hit(doc: str, meta: dict, score: float) -> dict:
 
 
 def all_sources() -> list[str]:
-    """Toate documentele: încărcate manual + sincronizate din S3."""
-    import storage
+    """Toate documentele indexabile: biblioteca (versiunile active aprobate) + încărcate manual (vechi) + surse externe."""
+    import library, storage
     local = [p.name for p in config.DOCS_DIR.iterdir() if p.suffix.lower() in EXTS]
-    return local + storage.cached_docs()
+    return library.indexable() + local + storage.cached_docs()
 
 
 def search(q: str, rerank: bool | None = None, allowed: set[str] | None = None) -> list[dict]:
@@ -288,6 +318,17 @@ def chat_stream(q: str, history: list[dict], allowed: set[str] | None = None, us
     query = R.rewrite_query(q, hist) if s.rewrite_followups and hist else q
     hits = search(query, allowed=allowed)
     t_ret = int((time.time() - t0) * 1000)
+
+    import prompts
+    system = prompts.system(s.system_prompt, s.rules, R.date_rules() if s.date_awareness else "")
+    # totul trebuie să încapă în fereastra de context (altfel Ollama respinge cererea). Estimare: ~3,2 caractere / token.
+    # 1) schimburile vechi din istoric se scot până rămâne loc și pentru răspuns;
+    # 2) fragmentele cele mai puțin relevante se scot doar dacă altfel cererea n-ar încăpea deloc (minim unul).
+    size = lambda: len(system) + len(q) + 400 + sum(len(m.get("content") or "") for m in hist) + sum(len(h["text"]) + 80 for h in hits)
+    while hist and size() > (s.num_ctx - min(s.max_tokens, s.num_ctx // 4)) * 3.2:
+        hist = hist[2:]
+    while len(hits) > 1 and size() > (s.num_ctx - 256) * 3.2:
+        hits = hits[:-1]
     yield {"type": "meta", "model": model, "think": think, "sources": hits, "retrieval_ms": t_ret,
            "query": query if query != q else None}
 
@@ -295,14 +336,17 @@ def chat_stream(q: str, history: list[dict], allowed: set[str] | None = None, us
         text = R.annotate_dates(h["text"]) if s.date_awareness else h["text"]
         return f"[{i + 1}] {display_name(h['source'])}{f', pag. {h["page"]}' if h['page'] else ''}\n{text}"
     ctx = "\n\n".join(block(i, h) for i, h in enumerate(hits))
-    system = s.system_prompt + (R.date_rules() if s.date_awareness else "")
     msgs = [{"role": "system", "content": system}, *hist,
-            {"role": "user", "content": f"Context:\n{ctx or '(nu există documente relevante)'}\n\nÎntrebare: {q}"}]
-    first, first_think, answer, stats = None, None, "", {}
-    for part in ollama.chat(model=model, messages=msgs, stream=True, think=think, keep_alive=-1,
-                            options={"num_ctx": s.num_ctx, "temperature": s.temperature,
-                                     # raționamentul are buget separat, ca să nu taie răspunsul
-                                     "num_predict": s.max_tokens + (4096 if think else 0)}):
+            {"role": "user", "content": prompts.user_message(ctx, q, bool(prompts.clean_rules(s.rules)))}]
+    first, first_think, answer, stats, waited = None, None, "", {}, None
+    for kind, part in llm.chat_stream(model=model, messages=msgs, think=think, keep_alive=-1,
+                                      options={"num_ctx": s.num_ctx, "temperature": s.temperature,
+                                               # raționamentul are buget separat, ca să nu taie răspunsul
+                                               "num_predict": s.max_tokens + (4096 if think else 0)}):
+        if kind == "queue":                        # toate locurile ocupate: utilizatorul vede poziția în coadă
+            waited = waited or time.time()
+            yield {"type": "queue", "position": part}
+            continue
         th = getattr(part.message, "thinking", None) or ""
         if th:
             first_think = first_think or time.time()
@@ -318,8 +362,9 @@ def chat_stream(q: str, history: list[dict], allowed: set[str] | None = None, us
     done = {"type": "done", "retrieval_ms": t_ret,
             "first_token_ms": int(((first or time.time()) - t0) * 1000),
             "thinking_ms": int((first - first_think) * 1000) if first and first_think else None,
-            "total_ms": int((time.time() - t0) * 1000), **stats}
-    suggest = s.suggest_followups and bool(answer.strip()) and bool(hits)
+            "total_ms": int((time.time() - t0) * 1000), **stats, "queued": waited is not None}
+    # sub încărcare (alții așteaptă la coadă) sugestiile se omit: locurile rămân pentru răspunsuri
+    suggest = s.suggest_followups and bool(answer.strip()) and bool(hits) and llm.queue_length() == 0
     done["suggestions_pending"] = suggest
     yield done
     log_query(q, model, hits, done, answer, user)
@@ -399,11 +444,11 @@ def unload_model(name: str):
 
 def warmup():
     s = config.get()
-    for name in (s.embed_model, s.chat_model):
-        try:
-            load_model(name)
-        except Exception as e:
-            print(f"[warmup] {name}: {e}")
+    try:
+        llm.embed(model=s.embed_model, input=["warmup"], keep_alive=-1)
+    except Exception as e:
+        print(f"[warmup] {s.embed_model}: {e}")
+    llm.warmup(s.chat_model, s.num_ctx)          # pe toate serverele AI
     if s.rerank_mode == "gpu":
         try:
             import rerank as RR

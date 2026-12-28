@@ -13,11 +13,12 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, StreamingResponse
 from pydantic import BaseModel
 
-import access, auth, backup, config, directory, engine, monitor, sso, storage
+import access, auth, backup, config, directory, engine, library, llm, monitor, sso, storage
 
 
 @asynccontextmanager
 async def lifespan(_):
+    library.migrate_legacy()                                               # documentele vechi -> spațiul „General”
     threading.Thread(target=lambda: (engine.warmup(), engine.enqueue_all()), daemon=True).start()
     threading.Thread(target=storage.scheduler, daemon=True).start()      # sincronizare automată S3
     threading.Thread(target=monitor.sampler, daemon=True).start()        # GPU / CPU / RAM / disc la 5 s
@@ -105,10 +106,20 @@ class ChatIn(BaseModel):
     history: list[dict] = []
 
 
+_active_lock = threading.Lock()
+_active: dict[str, int] = {}
+MAX_PER_USER = 2        # întrebări simultane per utilizator — un singur utilizator nu poate ocupa toate locurile
+
+
 @app.post("/api/chat")
-def chat(body: ChatIn, ident: dict | None = User):
+def chat(body: ChatIn, request: Request, ident: dict | None = User):
     if not body.q.strip():
         raise HTTPException(400, "Întrebare goală")
+    who_key = ident["username"] if ident else f"anon:{request.client.host if request.client else ''}"
+    with _active_lock:
+        if _active.get(who_key, 0) >= MAX_PER_USER:
+            raise HTTPException(429, "Ai deja întrebări în curs. Așteaptă să se termine.")
+        _active[who_key] = _active.get(who_key, 0) + 1
     hist = [{"role": m["role"], "content": m["content"]} for m in body.history
             if m.get("role") in ("user", "assistant")]
     allowed = visible(ident)
@@ -117,9 +128,16 @@ def chat(body: ChatIn, ident: dict | None = User):
     def gen():
         try:
             yield from engine.chat_stream(body.q.strip(), hist, allowed, who)
+        except llm.Busy as e:
+            yield {"type": "error", "message": str(e)}
         except Exception as e:
             monitor.error("chat", str(e), e)
             yield {"type": "error", "message": str(e)}
+        finally:
+            with _active_lock:
+                _active[who_key] -= 1
+                if not _active[who_key]:
+                    del _active[who_key]
     return ndjson(gen())
 
 
@@ -169,7 +187,7 @@ def session(ident: dict | None = Depends(auth.optional_identity)):
     """Public: modul de acces + utilizatorul curent (dacă există)."""
     p = access.load()
     return {"auth_mode": p.auth_mode, "ldap_enabled": directory.load().enabled, "user": ident,
-            "sso_enabled": sso.settings()["enabled"] and directory.load().enabled}
+            "library_staff": library.is_staff(ident), "sso_enabled": sso.settings()["enabled"] and directory.load().enabled}
 
 
 @app.get("/api/auth/sso")
@@ -247,9 +265,23 @@ def put_settings(body: dict):
     config.save(new)
     if rebuild:
         threading.Thread(target=engine.rebuild, daemon=True).start()
-    if new.chat_model != old.chat_model or new.num_ctx != old.num_ctx:
-        threading.Thread(target=engine.load_model, args=(new.chat_model,), daemon=True).start()
+    if new.chat_model != old.chat_model or new.num_ctx != old.num_ctx or new.llm_hosts != old.llm_hosts:
+        threading.Thread(target=llm.warmup, args=(new.chat_model, new.num_ctx), daemon=True).start()   # pe toate serverele AI
     return {"settings": config.public(new), "reindexing": rebuild}
+
+
+class PromptIn(BaseModel):
+    system_prompt: str = ""
+    rules: list[str] = []
+
+
+@app.post("/api/admin/prompt/preview", dependencies=[admin])
+def prompt_preview(body: PromptIn):
+    """Instrucțiunile complete, exact cum le primește modelul (inclusiv modificările nesalvate)."""
+    import prompts, retrieval
+    s = config.get()
+    return {"system": prompts.system(body.system_prompt, body.rules, retrieval.date_rules() if s.date_awareness else ""),
+            "security": prompts.SECURITY}
 
 
 # ================= Admin: modele =================
@@ -307,23 +339,12 @@ def documents():
     return {"documents": docs, "chunks": engine.collection().count()}
 
 
-@app.post("/api/admin/documents", dependencies=[admin])
-async def upload(request: Request, name: str):
-    name = Path(name).name
-    if Path(name).suffix.lower() not in engine.EXTS:
-        raise HTTPException(400, f"Format nesuportat. Acceptat: {', '.join(sorted(engine.EXTS))}")
-    data = await request.body()
-    if not data:
-        raise HTTPException(400, "Fișier gol")
-    (config.DOCS_DIR / name).write_bytes(data)
-    engine.enqueue(name, force=True)
-    return {"name": name, "state": "queued"}
-
-
 @app.delete("/api/admin/documents/{name:path}", dependencies=[admin])
 def delete_document(name: str):
     if storage.parse_id(name):
         raise HTTPException(400, "Documentele din surse externe se șterg din sursă; la următoarea sincronizare dispar și de aici.")
+    if name.startswith("lib:"):
+        raise HTTPException(400, "Documentele din bibliotecă se retrag din pagina Bibliotecă (rămân în istoric).")
     engine.delete_document(name)
     p = access.load()
     if p.documents.pop(name, None) is not None:
@@ -343,10 +364,10 @@ def reindex_all():
     return {"ok": True}
 
 
-@app.get("/api/admin/search", dependencies=[admin])
-def test_search(q: str):
+@app.get("/api/admin/search")
+def test_search(q: str, ident: dict = admin):
     t = time.time()
-    hits = engine.search(q)
+    hits = engine.search(q, allowed=visible(ident))
     return {"hits": hits, "ms": int((time.time() - t) * 1000)}
 
 
@@ -543,6 +564,8 @@ def monitoring(window: int = 3600):
     except Exception as e:
         snap["models"], snap["ollama"] = [], False
         snap["errors"].insert(0, {"ts": time.time(), "source": "ollama", "message": f"Ollama indisponibil: {e}", "detail": ""})
+    snap["llm_hosts"] = llm.status()
+    snap["queue"] = llm.queue_length()
     snap["indexing_errors"] = [{"name": k, "error": v.get("error", "")} for k, v in engine.status.items() if v.get("state") == "error"]
     snap["sources"] = [{"name": s.name, "type": s.type, **storage.read_state(s.id)} for s in storage.load()]
     return snap
@@ -588,6 +611,166 @@ def run_backup():
     if not (cfg.bucket and cfg.passphrase):
         raise HTTPException(400, "Configurează și salvează mai întâi bucket-ul și fraza-parolă.")
     threading.Thread(target=backup.run, daemon=True).start()
+    return {"ok": True}
+
+
+# ================= Admin: servere AI =================
+@app.get("/api/admin/llm", dependencies=[admin])
+def llm_hosts():
+    s = config.get()
+    return {"hosts": llm.status(), "parallel": s.llm_parallel, "queue": llm.queue_length()}
+
+
+class LlmHostIn(BaseModel):
+    url: str
+
+
+@app.post("/api/admin/llm/test", dependencies=[admin])
+def llm_test(body: LlmHostIn):
+    """Verifică un server Ollama: răspunde? are modelele configurate? cât de repede generează?"""
+    import ollama as _o
+    s = config.get()
+    cli = _o.Client(host=body.url.strip(), timeout=10)
+    try:
+        names = {m.model for m in cli.list().models}
+    except Exception as e:
+        return {"ok": False, "error": f"Nu răspunde: {str(e).splitlines()[0][:160]}"}
+    missing = [m for m in (s.chat_model, s.embed_model) if m not in names and f"{m}:latest" not in names]
+    if s.chat_model in missing or f"{s.chat_model}:latest" in missing:
+        return {"ok": False, "error": f"Lipsește modelul {s.chat_model}. Pe acel server: ollama pull {s.chat_model}", "models": sorted(names)}
+    t = time.time()
+    r = _o.Client(host=body.url.strip(), timeout=300).chat(model=s.chat_model, messages=[{"role": "user", "content": "Spune „ok”."}],
+                                                           think=False, keep_alive=-1, options={"num_ctx": s.num_ctx, "num_predict": 20})
+    ev, ed = r.eval_count or 0, (r.eval_duration or 0) / 1e9
+    return {"ok": True, "models": sorted(names), "missing": missing, "load_and_reply_s": round(time.time() - t, 1),
+            "tokens_per_sec": round(ev / ed, 1) if ed else None}
+
+
+# ================= Bibliotecă: spații, încărcare, aprobare, versiuni =================
+def require_staff(authorization: str = Header(default=""), token: str | None = None) -> dict:
+    """Administrator, contributor sau validator în cel puțin un spațiu."""
+    ident = auth.identity_from_token(auth._token(authorization, token))
+    if ident is None:
+        raise HTTPException(401, "Autentificare necesară")
+    if not library.is_staff(ident):
+        raise HTTPException(403, "Nu ai drepturi în bibliotecă")
+    return ident
+
+
+Staff = Depends(require_staff)
+
+
+def lib_call(fn, *args, **kw):
+    try:
+        return fn(*args, **kw)
+    except library.LibraryError as e:
+        raise HTTPException(e.code, str(e))
+
+
+@app.get("/api/library/me")
+def library_me(ident: dict | None = Depends(auth.optional_identity)):
+    """Ce vede utilizatorul în consolă: spațiile cu rolurile lui (și dacă e administrator)."""
+    if not ident or not library.is_staff(ident):
+        return {"staff": False, "admin": False, "spaces": [], "counts": {"pending": 0, "mine_pending": 0}}
+    return {"staff": True, "admin": ident["role"] == "admin", "counts": library.counts(ident),
+            "spaces": [sp for sp in library.my_spaces(ident) if set(sp["roles"]) & {"uploader", "validator"}]}
+
+
+@app.get("/api/library/documents")
+def library_documents(scope: str = "all", space_id: str | None = None, ident: dict = Staff):
+    return {"documents": library.list_documents(ident, scope, space_id), "counts": library.counts(ident)}
+
+
+@app.get("/api/library/documents/{doc_id}")
+def library_document(doc_id: str, ident: dict = Staff):
+    return lib_call(library.doc_detail, ident, doc_id)
+
+
+@app.post("/api/library/upload")
+async def library_upload(request: Request, space_id: str, filename: str, title: str = "", doc_id: str | None = None,
+                         note: str = "", valid_from: str | None = None, valid_until: str | None = None, ident: dict = Staff):
+    filename = Path(filename).name
+    if Path(filename).suffix.lower() not in engine.EXTS:
+        raise HTTPException(400, f"Format nesuportat. Acceptat: {', '.join(sorted(engine.EXTS))}")
+    data = await request.body()
+    if not data:
+        raise HTTPException(400, "Fișier gol")
+    return lib_call(library.upload, ident, space_id, filename, data, title, doc_id or None, note, valid_from or None, valid_until or None)
+
+
+class ReviewIn(BaseModel):
+    comment: str = ""
+    valid_from: str | None = None
+    valid_until: str | None = None
+
+
+@app.post("/api/library/versions/{vid}/approve")
+def library_approve(vid: str, body: ReviewIn, ident: dict = Staff):
+    return lib_call(library.approve, ident, vid, body.comment, body.valid_from, body.valid_until)
+
+
+@app.post("/api/library/versions/{vid}/reject")
+def library_reject(vid: str, body: ReviewIn, ident: dict = Staff):
+    return lib_call(library.reject, ident, vid, body.comment)
+
+
+@app.post("/api/library/versions/{vid}/withdraw")
+def library_withdraw(vid: str, body: ReviewIn, ident: dict = Staff):
+    return lib_call(library.withdraw, ident, vid, body.comment)
+
+
+@app.get("/api/library/versions/{vid}/file")
+def library_file(vid: str, download: bool = False, ident: dict = Staff):
+    """Fișierul unei versiuni (și în așteptare), ca validatorul să-l poată verifica înainte de aprobare."""
+    p = lib_call(library.file_for, ident, vid)
+    if not p.is_file() or p.suffix.lower() not in MEDIA:
+        raise HTTPException(404, "Fișier inexistent")
+    if p.suffix.lower() in (".docx", ".xlsx") and not download:
+        from extract import docx_text, xlsx_text
+        return PlainTextResponse(docx_text(p) if p.suffix.lower() == ".docx" else xlsx_text(p))
+    return FileResponse(p, media_type=MEDIA[p.suffix.lower()], content_disposition_type="attachment" if download else "inline", filename=p.name)
+
+
+class ValidityIn(BaseModel):
+    valid_from: str | None = None
+    valid_until: str | None = None
+
+
+@app.put("/api/library/documents/{doc_id}/validity")
+def library_validity(doc_id: str, body: ValidityIn, ident: dict = Staff):
+    return lib_call(library.set_validity, ident, doc_id, body.valid_from or None, body.valid_until or None)
+
+
+class SpaceIn(BaseModel):
+    id: str | None = None
+    name: str
+    description: str = ""
+    readers: list[access.GroupRef] = []
+    uploaders: list[access.GroupRef] = []
+    validators: list[access.GroupRef] = []
+    require_approval: bool = True
+
+
+@app.get("/api/admin/spaces", dependencies=[admin])
+def list_spaces():
+    docs = {}
+    for r in library._q("SELECT space_id, COUNT(*) AS n FROM documents GROUP BY space_id"):
+        docs[r["space_id"]] = r["n"]
+    return {"spaces": [{**sp, "documents": docs.get(sp["id"], 0)} for sp in library.spaces()]}
+
+
+@app.post("/api/admin/spaces", dependencies=[admin])
+def save_space(body: SpaceIn):
+    if not body.name.strip():
+        raise HTTPException(400, "Numele spațiului este obligatoriu")
+    return library.save_space(body.model_dump())
+
+
+@app.delete("/api/admin/spaces/{sid}", dependencies=[admin])
+def delete_space(sid: str):
+    if sid == "general":
+        raise HTTPException(400, "Spațiul „General” nu poate fi șters")
+    lib_call(library.delete_space, sid)
     return {"ok": True}
 
 

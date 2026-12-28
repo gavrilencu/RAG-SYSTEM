@@ -17,7 +17,7 @@ import config
 
 BACKUP_FILE = config.DATA / "backup.json"
 # ce intră în backup (relativ la directorul de date); cache-ul surselor externe (s3/) se re-sincronizează
-INCLUDE = ["secret.key", "settings.json", "access.json", "ldap.json", "storage.json", "users.json", "queries.jsonl", "docs", "db"]
+INCLUDE = ["secret.key", "settings.json", "access.json", "ldap.json", "storage.json", "users.json", "queries.jsonl", "docs", "db", "library"]   # + library.db (copie consistentă, mai jos)
 MAGIC, CHUNK = b"RAGBK1", 4 * 1024 * 1024
 
 
@@ -189,6 +189,11 @@ def run() -> dict:
                     shutil.copytree(p, snap / name)
                 elif p.exists():
                     shutil.copy2(p, snap / name)
+            import library, sqlite3                             # SQLite în WAL: copie prin API-ul de backup
+            with library._lock:
+                dst = sqlite3.connect(snap / "library.db")
+                library.db().backup(dst)
+                dst.close()
         _set_status(progress="Arhivare…")
         archive = tmp / "backup.tar.gz"
         with tarfile.open(archive, "w:gz") as tar:

@@ -1,13 +1,13 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import { IBM_Plex_Mono, IBM_Plex_Sans } from "next/font/google";
 import "./globals.css";
 
-const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin", "latin-ext"] });
-const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
+const plexSans = IBM_Plex_Sans({ variable: "--font-plex-sans", subsets: ["latin", "latin-ext"], weight: ["400", "500", "600", "700"] });
+const plexMono = IBM_Plex_Mono({ variable: "--font-plex-mono", subsets: ["latin"], weight: ["400", "500"] });
 
 export const metadata: Metadata = {
   title: "Knowledge Assistant",
-  description: "Asistent RAG enterprise pentru documente interne, rulat local cu Ollama.",
+  description: "Asistent pentru documentele interne.",
 };
 
 // Aplică tema înainte de primul paint (fără flash).
@@ -15,7 +15,7 @@ const themeScript = `try{var t=localStorage.getItem('theme')||(matchMedia('(pref
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="ro" suppressHydrationWarning className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}>
+    <html lang="ro" suppressHydrationWarning className={`${plexSans.variable} ${plexMono.variable} h-full antialiased`}>
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
       </head>

@@ -13,12 +13,9 @@ QUERY_LOG = DATA / "queries.jsonl"
 for d in (DATA, DOCS_DIR, DB_DIR):
     d.mkdir(parents=True, exist_ok=True)
 
-DEFAULT_PROMPT = (
-    "Ești un asistent enterprise care răspunde STRICT pe baza contextului furnizat.\n"
-    "- Răspunde concis și structurat, în limba întrebării.\n"
-    "- Citează sursele folosite între paranteze drepte, ex. [1] sau [2].\n"
-    "- Dacă informația nu se află în context, spune clar că nu o găsești în documente. Nu inventa."
-)
+import prompts
+
+DEFAULT_PROMPT = prompts.DEFAULT_STYLE      # stilul (editabil); regulile de securitate sunt fixe, în prompts.py
 
 
 class Settings(BaseModel):
@@ -38,9 +35,12 @@ class Settings(BaseModel):
     date_awareness: bool = True       # marchează tarifele în vigoare / expirate / viitoare
     suggest_followups: bool = True
     ocr_enabled: bool = True          # OCR pentru paginile PDF scanate (fără text)
+    llm_hosts: list[str] = Field(default_factory=list)   # servere Ollama (gol = OLLAMA_HOST / localhost)
+    llm_parallel: int = Field(1, ge=1, le=16)            # răspunsuri simultane per server (= OLLAMA_NUM_PARALLEL)
     rerank_mode: str = "gpu"          # off | gpu (cross-encoder bge-reranker-v2-m3) | llm (experimental)    # „Te-ar mai putea interesa…” după fiecare răspuns
     think: bool = False
-    system_prompt: str = DEFAULT_PROMPT
+    system_prompt: str = Field(DEFAULT_PROMPT, max_length=4000)                   # stil și ton
+    rules: list[str] = Field(default_factory=list, max_length=50)                 # regulile organizației (obligatorii)
     collection: str = "rag-documents"
     admin_password_hash: str = ""
 
@@ -54,6 +54,8 @@ def get() -> Settings:
     if _settings is None:
         _settings = (Settings.model_validate_json(SETTINGS_FILE.read_text("utf-8"))
                      if SETTINGS_FILE.exists() else Settings())
+        if _settings.system_prompt.strip() == prompts.LEGACY_DEFAULT.strip():    # promptul vechi, nemodificat
+            _settings.system_prompt = DEFAULT_PROMPT
         save(_settings)
     return _settings
 
