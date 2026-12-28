@@ -736,6 +736,15 @@ class ValidityIn(BaseModel):
     valid_until: str | None = None
 
 
+class MoveIn(BaseModel):
+    space_id: str
+
+
+@app.put("/api/library/documents/{doc_id}/space")
+def library_move(doc_id: str, body: MoveIn, ident: dict = Staff):
+    return lib_call(library.move, ident, doc_id, body.space_id)
+
+
 @app.put("/api/library/documents/{doc_id}/validity")
 def library_validity(doc_id: str, body: ValidityIn, ident: dict = Staff):
     return lib_call(library.set_validity, ident, doc_id, body.valid_from or None, body.valid_until or None)

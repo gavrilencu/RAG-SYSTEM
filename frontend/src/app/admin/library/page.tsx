@@ -36,7 +36,7 @@ const VSTATUS: Record<VersionStatus, { label: string; tone: "ok" | "warn" | "err
   withdrawn: { label: "Retrasă", tone: "neutral" },
 };
 const ACTION: Record<string, string> = {
-  upload: "a încărcat", approve: "a aprobat", reject: "a respins", withdraw: "a retras", validity: "a modificat valabilitatea", migrate: "a migrat",
+  upload: "a încărcat", approve: "a aprobat", reject: "a respins", withdraw: "a retras", validity: "a modificat valabilitatea", migrate: "a migrat", move: "a mutat",
 };
 
 export default function LibraryPage() {
@@ -162,6 +162,7 @@ export default function LibraryPage() {
 
       {upload && <UploadDialog spaces={uploadSpaces} doc={upload.doc} onClose={() => setUpload(null)} onDone={() => { setUpload(null); refresh(); }} />}
       {open && <DocDrawer id={open} onClose={() => setOpen(null)} onChanged={refresh}
+        validatorSpaces={me?.spaces.filter((s) => s.roles?.includes("validator")) ?? []}
         onNewVersion={(d) => setUpload({ doc: d })} />}
     </>
   );
@@ -246,7 +247,9 @@ function UploadDialog({ spaces, doc, onClose, onDone }: { spaces: Space[]; doc?:
 }
 
 // ---------------------------------------------------------------- detaliu
-function DocDrawer({ id, onClose, onChanged, onNewVersion }: { id: string; onClose: () => void; onChanged: () => void; onNewVersion: (d: LibDoc) => void }) {
+function DocDrawer({ id, onClose, onChanged, onNewVersion, validatorSpaces }: {
+  id: string; onClose: () => void; onChanged: () => void; onNewVersion: (d: LibDoc) => void; validatorSpaces: Space[];
+}) {
   const [d, setD] = useState<LibDocDetail | null>(null);
   const [me, setMe] = useState<{ username: string; local: boolean }>({ username: "", local: false });
   const load = useCallback(() => api<LibDocDetail>(`/api/library/documents/${id}`).then(setD).catch((e) => { toast(e.message, "err"); onClose(); }), [id, onClose]);
@@ -267,6 +270,7 @@ function DocDrawer({ id, onClose, onChanged, onNewVersion }: { id: string; onClo
           <div className="flex flex-1 items-center justify-center text-fg-3"><Loader2 className="size-5 animate-spin" /></div>
         ) : (
           <div className="flex-1 space-y-5 overflow-y-auto p-5">
+            {d.can_validate && validatorSpaces.length > 1 && <MoveBox d={d} spaces={validatorSpaces} onDone={done} />}
             {d.pending && <PendingBox v={d.pending} canValidate={d.can_validate} mine={d.pending.uploaded_by === me.username} selfApprove={me.local} onDone={done} />}
             {d.current && <CurrentBox d={d} onDone={done} />}
             {d.can_upload && d.current && !d.pending && (
@@ -310,6 +314,32 @@ function DocDrawer({ id, onClose, onChanged, onNewVersion }: { id: string; onClo
         )}
       </aside>
     </div>
+  );
+}
+
+function MoveBox({ d, spaces, onDone }: { d: LibDocDetail; spaces: Space[]; onDone: () => void }) {
+  const [target, setTarget] = useState(d.space_id);
+  const [busy, setBusy] = useState(false);
+  const move = async () => {
+    const name = spaces.find((s) => s.id === target)?.name;
+    if (!confirm(`Muți „${d.title}” în spațiul „${name}”? Documentul va fi vizibil doar cititorilor acelui spațiu.`)) return;
+    setBusy(true);
+    try {
+      await api(`/api/library/documents/${d.id}/space`, { method: "PUT", json: { space_id: target } });
+      toast(`„${d.title}” a fost mutat în „${name}”`);
+      onDone();
+    } catch (e) { toast((e as Error).message, "err"); }
+    setBusy(false);
+  };
+  return (
+    <Field label="Spațiu" hint="Mutarea se aplică imediat, fără reindexare. Necesită rol de validator în ambele spații.">
+      <div className="flex gap-2">
+        <Select value={target} onChange={(e) => setTarget(e.target.value)}>
+          {spaces.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+        </Select>
+        <Button disabled={target === d.space_id} loading={busy} onClick={move}>Mută</Button>
+      </div>
+    </Field>
   );
 }
 

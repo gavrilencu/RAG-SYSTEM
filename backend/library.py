@@ -299,6 +299,25 @@ def _cleanup_empty(doc_id: str):
     return
 
 
+def move(ident: dict, doc_id: str, space_id: str) -> dict:
+    """Mută documentul (cu tot istoricul) în alt spațiu. Cere rol de validator în ambele spații.
+    Nu necesită reindexare: vizibilitatea se calculează la fiecare întrebare."""
+    d = _q("SELECT * FROM documents WHERE id=?", doc_id)
+    if not d:
+        raise LibraryError("Document inexistent", 404)
+    d = dict(d[0])
+    src, dst = space(d["space_id"]), space(space_id)
+    if not dst:
+        raise LibraryError("Spațiu inexistent", 404)
+    if d["space_id"] == space_id:
+        return doc_detail(ident, doc_id)
+    if "validator" not in roles(ident, src) or "validator" not in roles(ident, dst):
+        raise LibraryError("Trebuie să fii validator atât în spațiul actual, cât și în cel nou", 403)
+    _x("UPDATE documents SET space_id=? WHERE id=?", space_id, doc_id)
+    _event(ident, "move", doc_id, d["current_version_id"], f"{src['name']} → {dst['name']}")
+    return doc_detail(ident, doc_id)
+
+
 def set_validity(ident: dict, doc_id: str, valid_from: str | None, valid_until: str | None) -> dict:
     d = _q("SELECT * FROM documents WHERE id=?", doc_id)
     if not d:
