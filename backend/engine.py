@@ -10,9 +10,9 @@ import config
 import llm
 import retrieval as R
 
-INDEX_VERSION = 5          # crește la schimbarea modului de extragere -> reindexare automată la pornire
+INDEX_VERSION = 6          # crește la schimbarea modului de extragere -> reindexare automată la pornire
 
-EXTS = {".pdf", ".docx", ".xlsx", ".txt", ".md", ".csv", ".json", ".html"}
+EXTS = {".pdf", ".docx", ".xlsx", ".txt", ".md", ".csv", ".json", ".html", ".rtf"}
 _client = chromadb.PersistentClient(path=str(config.DB_DIR))
 _db_lock = threading.RLock()
 
@@ -32,7 +32,8 @@ def read_file(p: Path) -> list[tuple[int, str]]:
     if p.suffix.lower() == ".xlsx":
         from extract import xlsx_text
         return [(0, xlsx_text(p))]
-    text = p.read_text(encoding="utf-8", errors="ignore")
+    from extract import plain_text
+    text = plain_text(p)                     # .txt salvat ca RTF (TextEdit pe macOS) / .rtf -> doar textul
     if p.suffix.lower() == ".html":
         text = re.sub(r"<[^>]+>", " ", re.sub(r"(?is)<(script|style).*?</\1>", " ", text))
     return [(0, text)]
@@ -286,9 +287,15 @@ def search(q: str, rerank: bool | None = None, allowed: set[str] | None = None) 
     mode = ("llm" if rerank else "off") if rerank is not None else s.rerank_mode
     if mode == "gpu":
         import rerank as RR
+        sc = None
         if RR.available():
             cand = hits[:20]
-            sc = RR.scores(q, [h["text"] for h in cand])
+            try:
+                sc = RR.scores(q, [h["text"] for h in cand])
+            except Exception as e:                 # serviciul GPU indisponibil: răspunsul nu se blochează
+                import monitor
+                monitor.error("reranker", f"Reordonarea a eșuat, se continuă fără ea: {e}", e)
+        if sc is not None:
             for h, v in zip(cand, sc):
                 h["score"] = round(v, 3)                   # relevanța afișată = cea a reranker-ului
             cand.sort(key=lambda h: -h["score"])

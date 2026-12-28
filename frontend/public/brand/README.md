@@ -1,10 +1,10 @@
 # Logo OTP Bank
 
-Puneți aici fișierele **oficiale** primite de la departamentul de marketing / brand:
+| Fișier | Unde apare |
+|---|---|
+| `logo.svg` | antetul chat-ului, consolei și paginii de login (tema deschisă) — verde OTP `#52AE30` |
+| `logo-white.svg` | aceleași locuri, pe tema întunecată |
+| `favicon.png` (32×32), `apple-touch-icon.png` (180×180) | iconița din tab-ul browserului / scurtătura pe telefon |
 
-| Fișier | Unde apare | Recomandare |
-|---|---|---|
-| `logo.svg` (sau `logo.png`) | antetul chat-ului, consola de administrare, pagina de autentificare | varianta orizontală, fundal transparent; afișată la 28 px înălțime |
-| `favicon.svg` (sau `favicon.png`) | iconița din tab-ul browserului | simbolul pătrat, 32×32 sau 64×64 |
-
-Fără aceste fișiere aplicația afișează un simbol neutru. După adăugare: reporniți cu `start.bat` (se reconstruiește automat).
+Sursa: site-ul public www.otpbank.md (`/assets/img/logo-white-otp.svg`, `/assets/favicon/`); varianta verde este aceeași siglă, colorată cu verdele folosit de site.
+Dacă departamentul de brand furnizează fișiere oficiale diferite, înlocuiți-le cu aceleași nume și reporniți cu `start.bat` (interfața se reconstruiește automat).

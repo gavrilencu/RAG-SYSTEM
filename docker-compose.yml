@@ -67,12 +67,28 @@ services:
       RAG_SSO_HOSTNAME: ${RAG_HOSTNAME:-localhost}
       RAG_SSO_REALM: ${RAG_SSO_REALM:-}
       KRB5_KTNAME: /etc/rag/rag.keytab
+      RAG_WORKER_TOKEN: ${RAG_WORKER_TOKEN:-}   # dacă reranker-ul + OCR-ul rulează pe serviciul gpu-worker (mai jos)
     volumes:
       - rag-data:/data                     # index, setări, documente, jurnale, secret.key
       - rag-models:/models                 # reranker (HuggingFace) + modele OCR
       - ./kerberos:/etc/rag:ro             # rag.keytab (+ opțional krb5.conf) — doar pentru login automat
       # foldere locale/UNC ca sursă de documente: montează-le aici și folosește calea din container, ex.:
       # - /mnt/documente:/sources/documente:ro
+
+  # Opțional: reranker + OCR pe o mașină / un pod GPU separat. Backend-ul îl folosește dacă în
+  # Admin → Setări RAG → Procesare GPU se completează http://gpu-worker:8020. Același RAG_WORKER_TOKEN pe ambele.
+  # gpu-worker:
+  #   build:
+  #     context: ./backend
+  #     args:
+  #       TORCH_INDEX: ${TORCH_INDEX:-https://download.pytorch.org/whl/cu130}
+  #   command: ["python", "gpu_worker.py"]
+  #   restart: unless-stopped
+  #   <<: *gpu
+  #   environment:
+  #     RAG_WORKER_TOKEN: ${RAG_WORKER_TOKEN:-}
+  #   volumes:
+  #     - rag-models:/models
 
   frontend:
     build:

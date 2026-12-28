@@ -48,6 +48,7 @@ class Settings(BaseModel):
     llm_hosts: list[str] = Field(default_factory=list)   # (vechi) doar adrese — păstrat pentru compatibilitate
     llm_servers: list[LlmServer] = Field(default_factory=list)   # servere Ollama cu roluri (gol = OLLAMA_HOST / localhost)
     llm_parallel: int = Field(1, ge=1, le=16)            # răspunsuri simultane per server (= OLLAMA_NUM_PARALLEL)
+    gpu_worker_url: str = ""          # serviciu GPU separat pentru reranker + OCR (gol = local, în backend)
     rerank_mode: str = "gpu"          # off | gpu (cross-encoder bge-reranker-v2-m3) | llm (experimental)    # „Te-ar mai putea interesa…” după fiecare răspuns
     think: bool = False
     system_prompt: str = Field(DEFAULT_PROMPT, max_length=4000)                   # stil și ton

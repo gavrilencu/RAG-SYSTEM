@@ -12,7 +12,14 @@ _device = "cpu"
 _lock = threading.Lock()
 
 
+def remote() -> bool:
+    import worker_client
+    return bool(worker_client.url())
+
+
 def available() -> bool:
+    if remote():
+        return True
     try:
         import torch
         return torch.cuda.is_available()
@@ -34,9 +41,16 @@ def _load():
 
 
 def scores(query: str, texts: list[str], max_length: int = 512) -> list[float]:
-    """Relevanța 0..1 pentru fiecare fragment."""
+    """Relevanța 0..1 pentru fiecare fragment (pe serviciul GPU, dacă e configurat; altfel local)."""
     if not texts:
         return []
+    if remote():
+        import worker_client
+        return worker_client.post("/rerank", json={"query": query, "texts": texts, "max_length": max_length})["scores"]
+    return local_scores(query, texts, max_length)
+
+
+def local_scores(query: str, texts: list[str], max_length: int = 512) -> list[float]:
     import torch
     model, tok = _load()
     with _lock, torch.inference_mode():
@@ -47,5 +61,5 @@ def scores(query: str, texts: list[str], max_length: int = 512) -> list[float]:
 
 def warmup() -> float:
     t = time.time()
-    scores("test", ["warmup"])
+    scores("test", ["warmup"])           # pe worker: îl face să încarce modelul
     return time.time() - t

@@ -8,7 +8,7 @@ const plexMono = IBM_Plex_Mono({ variable: "--font-plex-mono", subsets: ["latin"
 export const metadata: Metadata = {
   title: "OTP Insight",
   description: "Asistentul de cunoștințe OTP Bank.",
-  icons: { icon: [{ url: "/brand/favicon.svg", type: "image/svg+xml" }, { url: "/brand/favicon.png", type: "image/png" }] },
+  icons: { icon: [{ url: "/brand/favicon.png", type: "image/png", sizes: "32x32" }], apple: "/brand/apple-touch-icon.png" },
 };
 
 // Aplică tema înainte de primul paint (fără flash).

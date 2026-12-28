@@ -85,6 +85,26 @@ export default function MonitoringPage() {
         </div>
       </Card>
 
+      {m.gpu_worker && (
+        <Card className="mt-4">
+          <CardHeader title="Server GPU (reranker și OCR)" action={m.gpu_worker.ok ? <Badge tone="ok">Activ</Badge> : <Badge tone="err">Indisponibil</Badge>} />
+          <table className="data-table">
+            <thead><tr><th>Adresă</th><th>GPU</th><th className="num">VRAM</th><th className="num">Reordonări</th><th className="num">Medie</th><th className="num">Pagini OCR</th><th className="num">Medie</th></tr></thead>
+            <tbody>
+              <tr>
+                <td className="font-mono text-[12.5px]">{m.gpu_worker.url}</td>
+                <td className="text-fg-2">{m.gpu_worker.ok ? (m.gpu_worker.cuda ? m.gpu_worker.gpu : "Procesor (fără CUDA)") : <span className="text-err">{m.gpu_worker.error}</span>}</td>
+                <td className="num">{m.gpu_worker.vram_total ? `${fmtBytes(m.gpu_worker.vram_used ?? 0)} / ${fmtBytes(m.gpu_worker.vram_total)}` : "—"}</td>
+                <td className="num text-fg-2">{m.gpu_worker.requests?.rerank ?? "—"}</td>
+                <td className="num text-fg-2">{m.gpu_worker.avg_ms?.rerank != null ? fmtMs(m.gpu_worker.avg_ms.rerank) : "—"}</td>
+                <td className="num text-fg-2">{m.gpu_worker.requests?.ocr ?? "—"}</td>
+                <td className="num text-fg-2">{m.gpu_worker.avg_ms?.ocr != null ? fmtMs(m.gpu_worker.avg_ms.ocr) : "—"}</td>
+              </tr>
+            </tbody>
+          </table>
+        </Card>
+      )}
+
       <Card className="mt-4">
         <CardHeader title="Timp până la primul token"
           action={<span className="hidden text-[12px] text-fg-3 sm:inline">căutare p50 {fmtMs(m.chat.retrieval.p50 ?? 0)} · răspuns p50 {fmtMs(m.chat.total.p50 ?? 0)}</span>}

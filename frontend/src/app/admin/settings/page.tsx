@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { ChevronDown, Eye, Lock, Plus, Trash2 } from "lucide-react";
-import { api, type Settings } from "@/lib/api";
+import { api, fmtBytes, type GpuWorker, type Settings } from "@/lib/api";
 import { PageTitle } from "@/components/admin/AdminShell";
 import { Badge, Button, Card, CardHeader, Field, Hint, Input, Modal, Segmented, SettingRow, Skeleton, Switch, Textarea, toast } from "@/components/ui";
 
@@ -83,6 +83,8 @@ export default function SettingsPage() {
           </div>
         </Card>
       </div>
+
+      <GpuWorkerCard value={s.gpu_worker_url ?? ""} onChange={(v) => set("gpu_worker_url", v)} />
 
       <Instructions s={s} set={set} />
 
@@ -171,6 +173,37 @@ function Instructions({ s, set }: { s: Settings; set: <K extends keyof Settings>
         <Modal title="Prompt complet" size="lg" onClose={() => setPreview(null)}>
           <pre className="font-mono text-[12px] leading-relaxed whitespace-pre-wrap text-fg-2">{preview}</pre>
         </Modal>
+      )}
+    </Card>
+  );
+}
+
+/** Reranker + OCR: local (în backend) sau pe un serviciu GPU separat (gpu_worker.py). */
+function GpuWorkerCard({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const [res, setRes] = useState<GpuWorker | null>(null);
+  const [busy, setBusy] = useState(false);
+  const test = async () => {
+    setBusy(true);
+    try { setRes(await api<GpuWorker>("/api/admin/gpu-worker/test", { method: "POST", json: { url: value } })); }
+    catch (e) { setRes({ url: value, ok: false, error: (e as Error).message }); }
+    setBusy(false);
+  };
+  return (
+    <Card className="mt-4">
+      <CardHeader title="Procesare GPU (reranker și OCR)"
+        hint="Gol: reranker-ul și OCR-ul rulează în backend. Cu adresă: rulează pe serviciul gpu_worker.py de pe o mașină cu GPU. Dacă serviciul nu răspunde, căutarea continuă fără reordonare." />
+      <div className="grid gap-3 p-4 sm:grid-cols-[1fr_auto] sm:items-end">
+        <Field label="Adresa serviciului GPU">
+          <Input value={value} onChange={(e) => { onChange(e.target.value); setRes(null); }} placeholder="Local (în backend) · ex. http://gpu-01.banca.local:8020" className="font-mono text-[13px]" />
+        </Field>
+        <Button onClick={test} loading={busy} disabled={!value.trim()}>Testează</Button>
+      </div>
+      {res && (
+        <div className={`border-t border-line px-4 py-3 text-[13px] ${res.ok ? "text-fg-2" : "text-err"}`}>
+          {res.ok
+            ? <>{res.cuda ? <>GPU: <b className="text-fg">{res.gpu}</b> · VRAM {fmtBytes(res.vram_used ?? 0)} din {fmtBytes(res.vram_total ?? 0)}</> : <span className="text-warn">Fără CUDA: rulează pe procesor</span>} · reordonare {res.rerank_ms} ms</>
+            : res.error}
+        </div>
       )}
     </Card>
   );

@@ -81,7 +81,7 @@ def public_config(ident: dict | None = User):
 
 DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-MEDIA = {".pdf": "application/pdf", ".docx": DOCX, ".xlsx": XLSX, ".txt": "text/plain; charset=utf-8", ".md": "text/plain; charset=utf-8",
+MEDIA = {".pdf": "application/pdf", ".docx": DOCX, ".xlsx": XLSX, ".txt": "text/plain; charset=utf-8", ".md": "text/plain; charset=utf-8", ".rtf": "text/plain; charset=utf-8",
          ".csv": "text/plain; charset=utf-8", ".json": "text/plain; charset=utf-8", ".html": "text/plain; charset=utf-8"}
 
 
@@ -98,6 +98,9 @@ def get_file(name: str, ident: dict | None = User, download: bool = False):
     if p.suffix.lower() in (".docx", ".xlsx") and not download:
         from extract import docx_text, xlsx_text
         return PlainTextResponse(docx_text(p) if p.suffix.lower() == ".docx" else xlsx_text(p))
+    if MEDIA[p.suffix.lower()].startswith("text/") and not download:
+        from extract import plain_text                         # RTF (ex. TextEdit pe macOS) -> text curat
+        return PlainTextResponse(plain_text(p))
     return FileResponse(p, media_type=MEDIA[p.suffix.lower()], content_disposition_type="attachment" if download else "inline", filename=p.name)
 
 
@@ -566,6 +569,13 @@ def monitoring(window: int = 3600):
         snap["errors"].insert(0, {"ts": time.time(), "source": "ollama", "message": f"Ollama indisponibil: {e}", "detail": ""})
     snap["llm_hosts"] = llm.status()
     snap["queue"] = llm.queue_length()
+    import worker_client
+    snap["gpu_worker"] = None
+    if worker_client.url():
+        try:
+            snap["gpu_worker"] = {"url": worker_client.url(), **worker_client.health()}
+        except Exception as e:
+            snap["gpu_worker"] = {"url": worker_client.url(), "ok": False, "error": str(e).splitlines()[0][:200]}
     snap["indexing_errors"] = [{"name": k, "error": v.get("error", "")} for k, v in engine.status.items() if v.get("state") == "error"]
     snap["sources"] = [{"name": s.name, "type": s.type, **storage.read_state(s.id)} for s in storage.load()]
     return snap
@@ -620,6 +630,26 @@ def llm_hosts():
     s = config.get()
     return {"hosts": llm.status(), "servers": [x.model_dump() for x in llm._servers()], "parallel": s.llm_parallel,
             "queue": llm.queue_length(), "chat_model": s.chat_model, "embed_model": s.embed_model}
+
+
+class WorkerIn(BaseModel):
+    url: str
+
+
+@app.post("/api/admin/gpu-worker/test", dependencies=[admin])
+def gpu_worker_test(body: WorkerIn):
+    """Verifică serviciul GPU: răspunde? are CUDA? cât durează o reordonare?"""
+    import httpx, worker_client
+    base = body.url.strip().rstrip("/")
+    try:
+        h = worker_client.health(base)
+        t = time.time()
+        r = httpx.post(base + "/rerank", json={"query": "comision card", "texts": ["Comisionul pentru card este 10 lei.", "Program de lucru."]},
+                       headers=worker_client._headers(), timeout=120)
+        r.raise_for_status()
+        return {"ok": True, **h, "rerank_ms": int((time.time() - t) * 1000)}
+    except Exception as e:
+        return {"ok": False, "error": str(e).splitlines()[0][:200]}
 
 
 class LlmHostIn(BaseModel):
@@ -738,6 +768,9 @@ def library_file(vid: str, download: bool = False, ident: dict = Staff):
     if p.suffix.lower() in (".docx", ".xlsx") and not download:
         from extract import docx_text, xlsx_text
         return PlainTextResponse(docx_text(p) if p.suffix.lower() == ".docx" else xlsx_text(p))
+    if MEDIA[p.suffix.lower()].startswith("text/") and not download:
+        from extract import plain_text                         # RTF (ex. TextEdit pe macOS) -> text curat
+        return PlainTextResponse(plain_text(p))
     return FileResponse(p, media_type=MEDIA[p.suffix.lower()], content_disposition_type="attachment" if download else "inline", filename=p.name)
 
 

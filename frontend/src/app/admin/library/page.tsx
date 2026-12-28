@@ -9,7 +9,7 @@ import {
 import { PageTitle } from "@/components/admin/AdminShell";
 import { Badge, Button, Card, Empty, Field, Hint, Input, Modal, Select, Textarea, cx, toast } from "@/components/ui";
 
-const ACCEPT = [".pdf", ".docx", ".xlsx", ".txt", ".md", ".csv", ".json", ".html"];
+const ACCEPT = [".pdf", ".docx", ".xlsx", ".txt", ".rtf", ".md", ".csv", ".json", ".html"];
 type Scope = "pending" | "mine" | "all";
 
 const changed = () => window.dispatchEvent(new Event("library-changed"));
@@ -224,7 +224,7 @@ function UploadDialog({ spaces, doc, onClose, onDone }: { spaces: Space[]; doc?:
         <CloudUpload className="size-5 shrink-0 text-fg-3" />
         <div className="min-w-0 flex-1">
           <div className="truncate text-[13.5px] font-medium">{file ? file.name : "Selectați fișierul"}</div>
-          <div className="text-[12px] text-fg-3">{file ? fmtBytes(file.size) : "PDF, DOCX, XLSX, TXT, MD, CSV, JSON, HTML"}</div>
+          <div className="text-[12px] text-fg-3">{file ? fmtBytes(file.size) : "PDF, DOCX, XLSX, TXT, RTF, MD, CSV, JSON, HTML"}</div>
         </div>
         <input ref={ref} type="file" hidden accept={ACCEPT.join(",")} onChange={(e) => { pick(e.target.files?.[0]); e.target.value = ""; }} />
       </div>

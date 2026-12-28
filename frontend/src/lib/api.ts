@@ -116,6 +116,7 @@ export type Source = {
   text: string; source: string; page: number | null; score: number;
   kind?: "text" | "table"; boxes?: number[][]; pw?: number | null; ph?: number | null;   // coordonate pentru marcaj
   ocr?: boolean;                                                                            // text recunoscut prin OCR
+  n?: number;                                                                               // numărul citării [n] din răspuns
 };
 export type ChatEvent =
   | { type: "meta"; model: string; think: boolean; sources: Source[]; retrieval_ms: number; query?: string | null }
@@ -137,7 +138,7 @@ export type Settings = {
   temperature: number; num_ctx: number; max_tokens: number; top_k: number; min_score: number;
   chunk_size: number; chunk_overlap: number; history_turns: number; think: boolean;
   hybrid_search: boolean; rerank: boolean; rewrite_followups: boolean; date_awareness: boolean; suggest_followups: boolean;
-  ocr_enabled: boolean; rerank_mode: "off" | "gpu" | "llm"; llm_hosts: string[]; llm_servers: LlmServer[]; llm_parallel: number;
+  ocr_enabled: boolean; rerank_mode: "off" | "gpu" | "llm"; gpu_worker_url: string; llm_hosts: string[]; llm_servers: LlmServer[]; llm_parallel: number;
   system_prompt: string; rules: string[]; collection: string;
 };
 export type ModelInfo = {
@@ -197,7 +198,12 @@ export type Monitoring = {
   models: { name: string; vram: number }[]; ollama: boolean;
   indexing_errors: { name: string; error: string }[];
   sources: (SyncStatus & { name: string; type: string })[];
-  llm_hosts: LlmHost[]; queue: number;
+  llm_hosts: LlmHost[]; queue: number; gpu_worker: GpuWorker | null;
+};
+export type GpuWorker = {
+  url: string; ok: boolean; error?: string; cuda?: boolean; gpu?: string | null; vram_used?: number | null; vram_total?: number | null;
+  rerank_loaded?: boolean; ocr_loaded?: boolean; requests?: { rerank: number; ocr: number }; avg_ms?: { rerank: number | null; ocr: number | null };
+  rerank_ms?: number;
 };
 export type LlmServer = { url: string; name: string; chat: boolean; embed: boolean; chat_model: string; parallel: number };
 export type LlmHost = {

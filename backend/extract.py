@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import re
+from pathlib import Path
 from dataclasses import dataclass, field
 
 import pdfplumber
@@ -499,3 +500,80 @@ if __name__ == "__main__":   # inspecție rapidă: python extract.py fisier.pdf 
     for p in ps:
         if pg is None or p.page == pg:
             print(f"--- pag {p.page} [{p.kind}] {len(p.text)} ch, {len(p.boxes)} boxes\n{p.text}\n")
+
+
+# ---------------- RTF (și .txt salvat ca RTF de TextEdit pe macOS) ----------------
+_RTF_SKIP = {"fonttbl", "colortbl", "expandedcolortbl", "stylesheet", "info", "pict", "header", "footer", "headerl", "headerr",
+             "footerl", "footerr", "listtable", "listoverridetable", "rsidtbl", "generator", "themedata", "datastore",
+             "latentstyles", "xmlnstbl", "mmathPr", "filetbl", "revtbl", "object", "fldinst"}
+_RTF_TOKEN = re.compile(r"\\([a-zA-Z]+)(-?\d+)? ?|\\'([0-9a-fA-F]{2})|\\([^a-zA-Z])|([{}])|[\r\n]+|(.)", re.S)
+
+
+def is_rtf(raw: bytes | str) -> bool:
+    head = raw[:16] if isinstance(raw, str) else raw[:16].decode("latin-1")
+    return head.lstrip().startswith("{\\rtf")
+
+
+def rtf_to_text(rtf: str) -> str:
+    """Text simplu dintr-un document RTF (fără formatare, tabele de fonturi/culori etc.)."""
+    stack, skip, ucskip, out = [], False, 1, []
+    codepage = "cp1252"
+    pending_skip = 0
+    for word, arg, hexc, sym, brace, char in (m.groups() for m in _RTF_TOKEN.finditer(rtf)):
+        if brace == "{":
+            stack.append((skip, ucskip))
+        elif brace == "}":
+            skip, ucskip = stack.pop() if stack else (False, 1)
+        elif sym:
+            if sym == "*":
+                skip = True
+            elif not skip and sym in "\\{}":
+                out.append(sym)
+            elif not skip and sym in "\r\n":            # „\” la final de rând = rând nou (TextEdit)
+                out.append("\n")
+            elif not skip and sym == "~":
+                out.append("\u00a0")
+            elif not skip and sym in "-_":
+                pass
+        elif word:
+            if word in _RTF_SKIP:
+                skip = True
+            elif word == "ansicpg" and arg:
+                codepage = f"cp{arg}"
+            elif skip:
+                continue
+            elif word in ("par", "line", "sect", "page", "row"):
+                out.append("\n")
+            elif word == "cell":
+                out.append(" | ")
+            elif word == "tab":
+                out.append("\t")
+            elif word == "uc" and arg:
+                ucskip = int(arg)
+            elif word == "u" and arg:
+                code = int(arg)
+                out.append(chr(code + 65536 if code < 0 else code))
+                pending_skip = ucskip
+        elif hexc:
+            if pending_skip:
+                pending_skip -= 1
+            elif not skip:
+                try:
+                    out.append(bytes([int(hexc, 16)]).decode(codepage))
+                except Exception:
+                    out.append(bytes([int(hexc, 16)]).decode("latin-1"))
+        elif char and not skip:
+            if pending_skip:
+                pending_skip -= 1
+            else:
+                out.append(char)
+    text = "".join(out)
+    return re.sub(r"\n{3,}", "\n\n", "\n".join(l.rstrip() for l in text.splitlines())).strip()
+
+
+def plain_text(path) -> str:
+    """Conținutul unui fișier text; dacă e de fapt RTF (ex. TextEdit pe macOS), doar textul, fără cod de formatare."""
+    raw = Path(path).read_bytes()
+    if is_rtf(raw):
+        return rtf_to_text(raw.decode("latin-1"))     # RTF e ASCII; caracterele speciale vin ca \'hh / \uN
+    return raw.decode("utf-8", errors="ignore")

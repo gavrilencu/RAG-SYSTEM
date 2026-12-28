@@ -17,12 +17,12 @@ AD_NESTED = "1.2.840.113556.1.4.1941"          # LDAP_MATCHING_RULE_IN_CHAIN (gr
 class LdapConfig(BaseModel):
     enabled: bool = False
     preset: str = "ad"                          # ad | openldap
-    server_url: str = "ldaps://dc.companie.local:636"
+    server_url: str = ""                        # ex. ldaps://dc.companie.local:636 (gol = neconfigurat)
     start_tls: bool = False
     verify_cert: bool = True
     bind_dn: str = ""                           # cont de serviciu (citire director)
     bind_password: str = ""                     # stocată criptat pe disc
-    base_dn: str = "DC=companie,DC=local"
+    base_dn: str = ""                           # ex. DC=companie,DC=local
     user_filter: str = "(&(objectCategory=person)(objectClass=user)(sAMAccountName={username}))"
     user_search_filter: str = "(&(objectCategory=person)(objectClass=user)(|(sAMAccountName=*{q}*)(displayName=*{q}*)(mail=*{q}*)))"
     username_attr: str = "sAMAccountName"
@@ -94,7 +94,27 @@ def _server(cfg: LdapConfig) -> Server:
     return Server(cfg.server_url, use_ssl=use_ssl, tls=tls, connect_timeout=cfg.timeout)
 
 
+def configured(cfg: LdapConfig | None = None) -> bool:
+    cfg = cfg or load()
+    return bool(cfg.server_url.strip() and cfg.base_dn.strip())
+
+
+NOT_CONFIGURED = "Directorul LDAP nu este configurat. Completați serverul și Base DN în Administrare → Utilizatori și acces."
+
+
+def _friendly(e: Exception, cfg: LdapConfig) -> str:
+    msg = str(e)
+    low = msg.lower()
+    if "invalid server address" in low or "socket" in low or "getaddrinfo" in low or "timed out" in low or "unreachable" in low:
+        return f"Serverul LDAP {cfg.server_url} nu poate fi contactat (adresă greșită, DNS sau firewall)."
+    if "certificate" in low or "ssl" in low:
+        return f"Eroare de certificat TLS la {cfg.server_url}. Verificați certificatul sau dezactivați temporar verificarea."
+    return f"Eroare LDAP: {msg}"
+
+
 def _connect(cfg: LdapConfig, user: str | None = None, password: str | None = None) -> Connection:
+    if not configured(cfg):
+        raise LdapError(NOT_CONFIGURED)
     if user is not None and not password:
         raise LdapError("Parolă goală")              # previne „bind anonim” acceptat de unele servere
     try:
@@ -109,7 +129,7 @@ def _connect(cfg: LdapConfig, user: str | None = None, password: str | None = No
     except (LDAPBindError, LDAPInvalidCredentialsResult) as e:
         raise LdapError("Date de autentificare incorecte") from e
     except LDAPException as e:
-        raise LdapError(f"Eroare LDAP: {e}") from e
+        raise LdapError(_friendly(e, cfg)) from e
 
 
 def _first(entry, attr: str) -> str:

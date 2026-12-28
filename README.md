@@ -1,5 +1,7 @@
 # OTP Insight — asistentul de cunoștințe OTP Bank
 
+> **Ghid complet de instalare și configurare (pas cu pas):** [docs/Ghid-administrare.md](docs/Ghid-administrare.md)
+>
 > **Logo:** fișierele oficiale OTP Bank (`logo.svg`, `favicon.svg`) se pun în [frontend/public/brand/](frontend/public/brand/README.md); apar automat în antet, consolă, login și în tab-ul browserului.
 
 Asistent pentru documente interne. Rulează integral local, cu Ollama, fără să trimită date în afara serverului.
@@ -226,6 +228,25 @@ cd backend
 python eval.py                                   # pe configurația live (prin API)
 python eval.py --local chat_model=qwen3.5:4b     # compară alt model fără să schimbi configurația live
 ```
+
+## Procesare GPU separată (reranker și OCR)
+
+Chat-ul și embedding-urile rulează pe serverele Ollama (*Admin → Modele AI → Servere AI*). Reranker-ul și OCR-ul pot rula:
+- **local**, în backend (implicit; pe GPU dacă backend-ul are CUDA, altfel pe procesor);
+- **pe un serviciu GPU separat**, de exemplu când backend-ul stă în Kubernetes fără GPU.
+
+Pe mașina cu GPU (același mediu Python ca backend-ul, cu PyTorch CUDA):
+
+```bash
+cd backend
+RAG_WORKER_TOKEN=un-secret-lung python gpu_worker.py      # ascultă pe portul 8020 (RAG_WORKER_PORT)
+```
+
+În backend se setează același `RAG_WORKER_TOKEN`. Apoi, în *Admin → Setări RAG → Procesare GPU*, se completează `http://<mașina>:8020` și se apasă **Testează**.
+
+- Documentele nu ajung pe serviciul GPU: se trimit doar întrebarea și fragmentele (pentru reordonare) sau imaginea paginii (pentru OCR).
+- Dacă serviciul nu răspunde, căutarea continuă fără reordonare, iar eroarea apare în *Monitorizare*.
+- Starea serviciului (GPU, VRAM, număr de cereri, timp mediu) apare în *Monitorizare*.
 
 ## Structură
 

@@ -151,7 +151,6 @@ function LdapCard({ cfg, setCfg, presets, onSaved }: { cfg: LdapConfig; setCfg: 
 
   const applyPreset = (p: "ad" | "openldap") => {
     const base: Partial<LdapConfig> = p === "ad" ? {
-      server_url: "ldaps://dc.companie.local:636", base_dn: "DC=companie,DC=local",
       user_filter: "(&(objectCategory=person)(objectClass=user)(sAMAccountName={username}))",
       user_search_filter: "(&(objectCategory=person)(objectClass=user)(|(sAMAccountName=*{q}*)(displayName=*{q}*)(mail=*{q}*)))",
       username_attr: "sAMAccountName", display_attr: "displayName", email_attr: "mail", group_filter: "(objectClass=group)",
@@ -180,8 +179,8 @@ function LdapCard({ cfg, setCfg, presets, onSaved }: { cfg: LdapConfig; setCfg: 
       <div className="flex-1 space-y-4 p-4">
         <Segmented value={cfg.preset} onChange={(p) => applyPreset(p)} options={[{ value: "ad" as const, label: "Active Directory" }, { value: "openldap" as const, label: "OpenLDAP" }]} />
         <div className="grid gap-4 md:grid-cols-2">
-          <Field label="Server" hint="ldaps://server:636 (recomandat) sau ldap://server:389"><Input value={cfg.server_url} onChange={(e) => set("server_url", e.target.value)} className="font-mono text-[12.5px]" /></Field>
-          <Field label="Base DN" hint="Unde se caută utilizatorii și grupele"><Input value={cfg.base_dn} onChange={(e) => set("base_dn", e.target.value)} className="font-mono text-[12.5px]" /></Field>
+          <Field label="Server" hint="ldaps://server:636 (recomandat) sau ldap://server:389"><Input value={cfg.server_url} onChange={(e) => set("server_url", e.target.value)} placeholder="ldaps://dc.banca.local:636" className="font-mono text-[12.5px]" /></Field>
+          <Field label="Base DN" hint="Unde se caută utilizatorii și grupele"><Input value={cfg.base_dn} onChange={(e) => set("base_dn", e.target.value)} placeholder="DC=banca,DC=local" className="font-mono text-[12.5px]" /></Field>
           <Field label="Cont de serviciu (bind DN)" hint={cfg.preset === "ad" ? "ex. CN=svc-rag,OU=Service,DC=companie,DC=local sau svc-rag@companie.local" : "ex. cn=readonly,dc=companie,dc=local"}>
             <Input value={cfg.bind_dn} onChange={(e) => set("bind_dn", e.target.value)} className="font-mono text-[12.5px]" />
           </Field>

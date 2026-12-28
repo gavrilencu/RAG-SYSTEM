@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Loader2, Search, UsersRound, X } from "lucide-react";
+import Link from "next/link";
+import { Loader2, Plus, Search, UsersRound, X } from "lucide-react";
 import { api, type GroupRef, type LdapGroup } from "@/lib/api";
 import { cx } from "@/components/ui";
 
@@ -15,18 +16,22 @@ export function GroupPicker({ value, onChange, placeholder = "Caută o grupă î
   const [loading, setLoading] = useState(false);
   const [err, setErr] = useState("");
   const box = useRef<HTMLDivElement>(null);
+  const seq = useRef(0);
 
   useEffect(() => {
     if (!open) return;
     const t = setTimeout(() => {
+      const my = ++seq.current;                    // doar ultimul răspuns contează (fără rezultate vechi peste cele noi)
       setLoading(true);
       api<{ groups: LdapGroup[] }>(`/api/admin/ldap/groups?q=${encodeURIComponent(q)}`)
-        .then((r) => { setItems(r.groups); setErr(""); })
-        .catch((e) => setErr(e.message))
-        .finally(() => setLoading(false));
-    }, 250);
+        .then((r) => { if (my === seq.current) { setItems(r.groups); setErr(""); } })
+        .catch((e) => { if (my === seq.current) { setItems([]); setErr(e.message); } })
+        .finally(() => { if (my === seq.current) setLoading(false); });
+    }, 350);
     return () => clearTimeout(t);
   }, [q, open]);
+  // DN introdus manual (ex. când directorul nu e accesibil): CN=Grupa,OU=...,DC=...
+  const manual = /^\s*cn=[^,]+,.+=.+/i.test(q) ? { dn: q.trim(), name: q.trim().replace(/^cn=([^,]+),.*$/i, "$1") } : null;
 
   useEffect(() => {
     const close = (e: MouseEvent) => { if (box.current && !box.current.contains(e.target as Node)) setOpen(false); };
@@ -56,8 +61,19 @@ export function GroupPicker({ value, onChange, placeholder = "Caută o grupă î
       {open && (
         <div className="bg-surface border border-line absolute z-30 mt-1.5 max-h-72 w-full overflow-y-auto rounded-xl p-1 shadow-pop">
           {loading && <div className="flex items-center gap-2 px-3 py-2.5 text-[13px] text-fg-3"><Loader2 className="size-3.5 animate-spin" /> Se caută…</div>}
-          {err && <div className="px-3 py-2.5 text-[13px] text-err">{err}</div>}
-          {!loading && !err && items.length === 0 && <div className="px-3 py-2.5 text-[13px] text-fg-3">Nicio grupă găsită</div>}
+          {err && (
+            <div className="px-3 py-2.5 text-[13px] text-err">
+              {err}
+              {/nu este configurat|nu poate fi contactat/.test(err) && <div className="mt-1"><Link href="/admin/access" className="font-medium text-brand hover:underline">Configurează LDAP</Link></div>}
+              <div className="mt-1 text-[12px] text-fg-3">Puteți introduce manual DN-ul grupei: CN=Grupa,OU=Grupuri,DC=banca,DC=local</div>
+            </div>
+          )}
+          {manual && !has(manual.dn) && (
+            <button onClick={() => { toggle(manual); setQ(""); }} className="flex w-full items-center gap-2 rounded-sm px-3 py-2 text-left text-[13px] hover:bg-surface-2">
+              <Plus className="size-3.5 text-brand" /> Adaugă grupa <b className="truncate">{manual.name}</b>
+            </button>
+          )}
+          {!loading && !err && !manual && items.length === 0 && <div className="px-3 py-2.5 text-[13px] text-fg-3">Nicio grupă găsită</div>}
           {!loading && items.map((g) => (
             <button key={g.dn} onClick={() => toggle(g)}
               className={cx("flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left transition hover:bg-surface-2", has(g.dn) && "bg-brand-soft")}>

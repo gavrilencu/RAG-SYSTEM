@@ -9,7 +9,7 @@ import { api, goToLogin, setToken, streamNdjson, fmtMs, type ChatEvent, type Hea
 import { Brand, StatusDot, ThemeToggle, cx } from "@/components/ui";
 import { Markdown } from "./Markdown";
 import SourceViewer from "@/components/viewer/SourceViewer";
-import { SourcesUsed } from "./SourcesUsed";
+import { SourcesUsed, citedNumbers } from "./SourcesUsed";
 
 type Metrics = { first_token_ms: number; total_ms: number; retrieval_ms: number; thinking_ms?: number | null; tokens_per_sec?: number };
 type Msg = { role: "user" | "assistant"; content: string; queue?: number; thinking?: string; query?: string | null; suggestions?: string[]; suggesting?: boolean; sources?: Source[]; metrics?: Metrics; model?: string; error?: string };
@@ -271,7 +271,13 @@ export default function ChatApp() {
               ) : (
                 <AssistantMessage key={i} m={m} streaming={busy && i === messages.length - 1} isLast={i === messages.length - 1}
                   onAsk={(q) => send(q)}
-                  onCite={(n) => m.sources?.length && setDrawer({ sources: m.sources, focus: n })} onRegenerate={regenerate} />
+                  onCite={(n) => {
+                    if (!m.sources?.length) return;
+                    // în vizualizator: doar fragmentele citate în răspuns, cu numerele lor [n]
+                    const cited = citedNumbers(m.content);
+                    const list = m.sources.map((s, i) => ({ ...s, n: i + 1 })).filter((s) => !cited.size || cited.has(s.n) || s.n === n);
+                    setDrawer({ sources: list, focus: Math.max(1, list.findIndex((s) => s.n === n) + 1) });
+                  }} onRegenerate={regenerate} />
               ))}
             </div>
           )}

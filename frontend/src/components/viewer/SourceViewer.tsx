@@ -99,7 +99,7 @@ export default function SourceViewer({ sources, focus, onFocus, onClose }: {
                   <button key={i} onClick={() => onFocus(i + 1)}
                     className={cx("flex h-7 shrink-0 items-center gap-1.5 rounded-sm border pr-2.5 pl-1 text-xs transition-colors",
                       focus === i + 1 ? "border-brand bg-brand-soft font-medium text-brand-fg" : "border-line bg-surface text-fg-2 hover:border-brand/40 hover:text-fg")}>
-                    <span className={cx("grid size-5 place-items-center rounded-sm text-[10.5px] font-semibold", focus === i + 1 ? "bg-brand text-white" : "bg-surface-2")}>{i + 1}</span>
+                    <span className={cx("grid size-5 place-items-center rounded-sm text-[10.5px] font-semibold", focus === i + 1 ? "bg-brand text-white" : "bg-surface-2")}>{s.n ?? i + 1}</span>
                     <span className="max-w-[180px] truncate">{docName(s.source)}</span>
                     {s.page && <span className="text-fg-3">p.{s.page}</span>}
                   </button>
