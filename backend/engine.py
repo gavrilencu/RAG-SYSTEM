@@ -364,7 +364,8 @@ def chat_stream(q: str, history: list[dict], allowed: set[str] | None = None, us
             "thinking_ms": int((first - first_think) * 1000) if first and first_think else None,
             "total_ms": int((time.time() - t0) * 1000), **stats, "queued": waited is not None}
     # sub încărcare (alții așteaptă la coadă) sugestiile se omit: locurile rămân pentru răspunsuri
-    suggest = s.suggest_followups and bool(answer.strip()) and bool(hits) and llm.queue_length() == 0
+    # fără citări = răspunsul nu s-a bazat pe documente (salut, „nu am găsit”) -> fără întrebări sugerate
+    suggest = s.suggest_followups and bool(re.search(r"\[\d", answer)) and bool(hits) and llm.queue_length() == 0
     done["suggestions_pending"] = suggest
     yield done
     log_query(q, model, hits, done, answer, user)

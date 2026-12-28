@@ -14,52 +14,34 @@ export function citedNumbers(answer: string): Set<number> {
 }
 
 /**
- * Lista „Surse folosite” de sub răspuns: fișierele grupate, fiecare cu paginile/fragmentele citate.
- * Click pe un fragment -> deschide documentul cu pasajul marcat cu galben.
+ * Sursele de sub răspuns, discret: doar numele fișierelor citate, pe un rând.
+ * Click pe un nume -> deschide documentul la pasajul citat (marcat cu galben).
  */
 export function SourcesUsed({ sources, answer, onOpen }: { sources: Source[]; answer: string; onOpen: (n: number) => void }) {
   const cited = citedNumbers(answer);
-  const used = sources.map((s, i) => ({ ...s, n: i + 1 })).filter((s) => !cited.size || cited.has(s.n));
-  const extra = sources.length - used.length;
+  if (!cited.size) return null;                     // răspunsul nu citează nimic -> nu s-a bazat pe documente
+  const used = sources.map((s, i) => ({ ...s, n: i + 1 })).filter((s) => cited.has(s.n));
 
   const byFile = new Map<string, typeof used>();
   for (const s of used) byFile.set(s.source, [...(byFile.get(s.source) ?? []), s]);
 
   return (
-    <div className="mt-4 overflow-hidden rounded-md border border-line bg-surface">
-      <div className="flex h-9 items-center gap-2 border-b border-line bg-surface-2 px-3.5 text-[12px]">
-        <span className="font-semibold tracking-wide text-fg-3 uppercase">Surse</span>
-        <span className="text-fg-3">· {byFile.size}</span>
-      </div>
-      <div className="divide-y divide-line">
-        {[...byFile].map(([file, frags]) => {
-          const ext = file.split(".").pop()!.toLowerCase();
-          return (
-            <div key={file} className="flex items-center gap-3 px-3.5 py-2.5">
-              <button onClick={() => onOpen(frags[0].n)} className={cx("grid h-7 w-7 shrink-0 place-items-center rounded-sm text-[8.5px] font-bold text-white", TYPE_COLOR[ext] ?? "bg-slate-500")}>
-                {ext.toUpperCase()}
-              </button>
-              <button onClick={() => onOpen(frags[0].n)} className="min-w-0 flex-1 text-left">
-                <div className="truncate text-[13px] font-medium text-fg hover:text-brand" title={file}>{docName(file)}</div>
-              </button>
-              <div className="flex flex-wrap justify-end gap-1.5">
-                {frags.map((f) => (
-                  <button key={f.n} onClick={() => onOpen(f.n)} title={f.text.replace(/\s+/g, " ").slice(0, 220) + "…"}
-                    className="flex h-7 items-center gap-1.5 rounded-sm border border-line bg-surface pr-2 pl-1 text-xs text-fg-2 transition-colors hover:border-brand/50 hover:text-fg">
-                    <span className="grid size-5 place-items-center rounded-sm bg-surface-2 text-[10.5px] font-semibold text-fg-2">{f.n}</span>
-                    {f.page ? `pag. ${f.page}` : "fragment"}
-                  </button>
-                ))}
-              </div>
-            </div>
-          );
-        })}
-      </div>
-      {extra > 0 && (
-        <button className="w-full border-t border-line px-3.5 py-1.5 text-left text-[12px] text-fg-3 hover:text-fg" onClick={() => onOpen(sources.findIndex((_, i) => !cited.has(i + 1)) + 1)}>
-          + {extra} {extra === 1 ? "fragment consultat" : "fragmente consultate"}
-        </button>
-      )}
+    <div className="mt-2 flex flex-wrap items-center gap-x-1 gap-y-0.5 text-[12px] text-fg-3">
+      <span>Surse:</span>
+      {[...byFile].map(([file, frags], i) => {
+        const ext = file.split(".").pop()!.toLowerCase();
+        const pages = [...new Set(frags.map((f) => f.page).filter(Boolean))];
+        return (
+          <span key={file} className="inline-flex items-center">
+            <button onClick={() => onOpen(frags[0].n)} title={`${docName(file)}${pages.length ? ` · pag. ${pages.join(", ")}` : ""}`}
+              className="inline-flex max-w-[260px] items-center gap-1 rounded-sm px-1 py-0.5 text-fg-2 hover:bg-surface-2 hover:text-brand">
+              <span className={cx("size-1.5 shrink-0 rounded-full", TYPE_COLOR[ext] ?? "bg-slate-500")} />
+              <span className="truncate underline decoration-line-strong underline-offset-2">{docName(file)}</span>
+            </button>
+            {i < byFile.size - 1 && <span className="text-fg-3">,</span>}
+          </span>
+        );
+      })}
     </div>
   );
 }
