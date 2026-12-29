@@ -330,11 +330,12 @@ def chat_stream(q: str, history: list[dict], allowed: set[str] | None = None, us
     t_ret = int((time.time() - t0) * 1000)
 
     import prompts
+    lang = prompts.question_language(q, history)
     system = prompts.system(s.system_prompt, s.rules, R.date_rules() if s.date_awareness else "")
     # totul trebuie să încapă în fereastra de context (altfel Ollama respinge cererea). Estimare: ~3,2 caractere / token.
     # 1) schimburile vechi din istoric se scot până rămâne loc și pentru răspuns;
     # 2) fragmentele cele mai puțin relevante se scot doar dacă altfel cererea n-ar încăpea deloc (minim unul).
-    size = lambda: len(system) + len(q) + 400 + sum(len(m.get("content") or "") for m in hist) + sum(len(h["text"]) + 80 for h in hits)
+    size = lambda: len(system) + len(q) + 800 + sum(len(m.get("content") or "") for m in hist) + sum(len(h["text"]) + 80 for h in hits)
     while hist and size() > (s.num_ctx - min(s.max_tokens, s.num_ctx // 4)) * 3.2:
         hist = hist[2:]
     while len(hits) > 1 and size() > (s.num_ctx - 256) * 3.2:
@@ -347,7 +348,7 @@ def chat_stream(q: str, history: list[dict], allowed: set[str] | None = None, us
         return f"[{i + 1}] {display_name(h['source'])}{f', pag. {h["page"]}' if h['page'] else ''}\n{text}"
     ctx = "\n\n".join(block(i, h) for i, h in enumerate(hits))
     msgs = [{"role": "system", "content": system}, *hist,
-            {"role": "user", "content": prompts.user_message(ctx, q, bool(prompts.clean_rules(s.rules)))}]
+            {"role": "user", "content": prompts.user_message(ctx, q, bool(prompts.clean_rules(s.rules)), lang)}]
     first, first_think, answer, stats, waited = None, None, "", {}, None
     for kind, part in llm.chat_stream(model=model, messages=msgs, think=think, keep_alive=-1,
                                       options={"num_ctx": s.num_ctx, "temperature": s.temperature,
@@ -383,7 +384,7 @@ def chat_stream(q: str, history: list[dict], allowed: set[str] | None = None, us
     yield done
     log_query(q, model, hits, done, answer, user)
     if suggest:   # după răspuns, ca să nu-l întârzie
-        yield {"type": "suggestions", "items": R.suggest_questions(query, answer, hits)}
+        yield {"type": "suggestions", "items": R.suggest_questions(query, answer, hits, prompts.LANGUAGE_NAME.get(lang, "română"))}
 
 
 _log_lock = threading.Lock()

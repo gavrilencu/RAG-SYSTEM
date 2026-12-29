@@ -186,7 +186,7 @@ SUGGEST_SCHEMA = {"type": "object", "properties": {"questions": {"type": "array"
                   "required": ["questions"]}
 
 
-def suggest_questions(question: str, answer: str, hits: list[dict], n: int = 3) -> list[str]:
+def suggest_questions(question: str, answer: str, hits: list[dict], lang: str = "română", n: int = 3) -> list[str]:
     """Întrebări de continuare la care documentele găsite CHIAR conțin răspunsul."""
     s = config.get()
     ctx = "\n\n".join(f"[{h['source']}] {re.sub(r'[ \t]+', ' ', h['text'])[:700]}" for h in hits[:5])
@@ -197,7 +197,7 @@ def suggest_questions(question: str, answer: str, hits: list[dict], n: int = 3) 
         "- fiecare întrebare trebuie să aibă răspunsul în fragmentele de mai sus, dar să NU fi fost deja acoperită de răspuns;\n"
         "- întrebări complete, de sine stătătoare: numește explicit produsul/serviciul/cardul (fără „acesta”, „și pentru…”);\n"
         "- variate: alte servicii, condiții, limite sau tarife înrudite; nu reformula întrebarea inițială;\n"
-        "- în limba română, formulate ca de un client, cu semnul întrebării la final."
+        f"- obligatoriu în limba {lang}, formulate ca de un client, cu semnul întrebării la final."
     )
     try:
         import json
