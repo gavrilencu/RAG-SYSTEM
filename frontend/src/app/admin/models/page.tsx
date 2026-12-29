@@ -52,7 +52,7 @@ export default function ModelsPage() {
   }
 
   async function action(name: string, kind: "load" | "unload" | "delete") {
-    if (kind === "delete" && !confirm(`Ștergi definitiv modelul ${name} de pe disc?`)) return;
+    if (kind === "delete" && !confirm(`Ștergi definitiv modelul ${name} de pe toate serverele AI?`)) return;
     setBusy(name + kind);
     try {
       if (kind === "delete") await api(`/api/admin/models/${encodeURIComponent(name)}`, { method: "DELETE" });
@@ -125,7 +125,7 @@ export default function ModelsPage() {
         </Card>
 
         <Card className="flex flex-col">
-          <CardHeader title="Descărcare model" hint="Din biblioteca Ollama (ollama.com/library)." />
+          <CardHeader title="Descărcare model" hint="Din biblioteca Ollama (ollama.com/library), pe toate serverele AI disponibile." />
           <div className="flex-1 space-y-4 p-4">
             <Field label="Nume model">
               <div className="flex gap-2">

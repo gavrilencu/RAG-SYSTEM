@@ -1,0 +1,679 @@
+<mxfile host="65bd71144e">
+    <diagram id="p1" name="1. Arhitectură generală">
+        <mxGraphModel dx="1690" dy="1123" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1600" pageHeight="1050" math="0" shadow="0">
+            <root>
+                <mxCell id="0"/>
+                <mxCell id="1" parent="0"/>
+                <mxCell id="p1c1" parent="1" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;fontSize=16;fontStyle=1;" value="Knowledge Assistant — arhitectură generală (componente și legături)" vertex="1">
+                    <mxGeometry height="30" width="900" x="40" y="20" as="geometry"/>
+                </mxCell>
+                <mxCell id="p1c2" parent="1" style="rounded=0;whiteSpace=wrap;html=1;dashed=1;fillColor=none;strokeColor=#666666;verticalAlign=top;align=left;spacingLeft=8;spacingTop=4;fontSize=11;" value="&lt;b&gt;Docker Compose: knowledge-assistant&lt;/b&gt; — server cu GPU (local, fără Docker: start.bat / start.command)" vertex="1">
+                    <mxGeometry height="930" width="830" x="310" y="70" as="geometry"/>
+                </mxCell>
+                <mxCell id="p1c3" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=11;" value="&lt;b&gt;Utilizator&lt;/b&gt;&lt;br&gt;browser" vertex="1">
+                    <mxGeometry height="70" width="150" x="40" y="310" as="geometry"/>
+                </mxCell>
+                <mxCell id="p1c4" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=11;" value="&lt;b&gt;Administrator&lt;/b&gt;&lt;br&gt;browser, /admin" vertex="1">
+                    <mxGeometry height="70" width="150" x="40" y="400" as="geometry"/>
+                </mxCell>
+                <mxCell id="p1c5" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=10;" value="&lt;b&gt;Caddy 2&lt;/b&gt;&lt;br&gt;reverse proxy HTTPS&lt;br&gt;:80 → :443&lt;br&gt;certificat intern sau&lt;br&gt;al companiei&lt;br&gt;antete de securitate" vertex="1">
+                    <mxGeometry height="180" width="160" x="250" y="300" as="geometry"/>
+                </mxCell>
+                <mxCell id="p1c6" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=10;" value="&lt;b&gt;Frontend — Next.js 16 · React 19 · Tailwind CSS 4 (:3000)&lt;/b&gt;&lt;br&gt;/ chat cu streaming, istoric în localStorage · /login · vizualizator de surse (react-pdf)&lt;br&gt;/admin: dashboard, modele, documente, surse de date, utilizatori și acces, setări RAG, monitorizare, backup&lt;br&gt;Paginile rulează în browser și apelează API-ul direct, prin Caddy (/api/*)" vertex="1">
+                    <mxGeometry height="120" width="620" x="480" y="120" as="geometry"/>
+                </mxCell>
+                <mxCell id="p1c7" parent="1" style="swimlane;whiteSpace=wrap;html=1;startSize=28;fillColor=#e1d5e7;strokeColor=#9673a6;swimlaneFillColor=#faf5fc;fontSize=11;" value="Backend — FastAPI · Python 3.12 · uvicorn (:8000)" vertex="1">
+                    <mxGeometry height="440" width="480" x="480" y="280" as="geometry">
+                        <mxRectangle height="30" width="300" x="480" y="280" as="alternateBounds"/>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="p1c8" parent="p1c7" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#9673a6;fontSize=10;" value="&lt;b&gt;main.py&lt;/b&gt; — API REST + streaming NDJSON, middleware de măsurare" vertex="1">
+                    <mxGeometry height="40" width="450" x="15" y="38" as="geometry"/>
+                </mxCell>
+                <mxCell id="p1c9" parent="p1c7" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#9673a6;fontSize=10;" value="&lt;b&gt;auth.py&lt;/b&gt;&lt;br&gt;token HMAC&lt;br&gt;admin local" vertex="1">
+                    <mxGeometry height="60" width="142" x="15" y="90" as="geometry"/>
+                </mxCell>
+                <mxCell id="p1c10" parent="p1c7" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#9673a6;fontSize=10;" value="&lt;b&gt;access.py&lt;/b&gt;&lt;br&gt;roluri pe grupe&lt;br&gt;ACL pe document" vertex="1">
+                    <mxGeometry height="60" width="142" x="169" y="90" as="geometry"/>
+                </mxCell>
+                <mxCell id="p1c11" parent="p1c7" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#9673a6;fontSize=10;" value="&lt;b&gt;directory.py · sso.py&lt;/b&gt;&lt;br&gt;LDAP / AD&lt;br&gt;Kerberos SSO" vertex="1">
+                    <mxGeometry height="60" width="142" x="323" y="90" as="geometry"/>
+                </mxCell>
+                <mxCell id="p1c12" parent="p1c7" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#9673a6;fontSize=10;" value="&lt;b&gt;engine.py&lt;/b&gt;&lt;br&gt;coadă de indexare, căutare,&lt;br&gt;generarea răspunsului" vertex="1">
+                    <mxGeometry height="62" width="219" x="15" y="162" as="geometry"/>
+                </mxCell>
+                <mxCell id="p1c13" parent="p1c7" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#9673a6;fontSize=10;" value="&lt;b&gt;retrieval.py&lt;/b&gt;&lt;br&gt;BM25, RRF, rescriere întrebări,&lt;br&gt;perioade de valabilitate, sugestii" vertex="1">
+                    <mxGeometry height="62" width="219" x="246" y="162" as="geometry"/>
+                </mxCell>
+                <mxCell id="p1c14" parent="p1c7" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#9673a6;fontSize=10;" value="&lt;b&gt;extract.py&lt;/b&gt;&lt;br&gt;PDF, Word, Excel&lt;br&gt;tabele + coordonate" vertex="1">
+                    <mxGeometry height="60" width="142" x="15" y="236" as="geometry"/>
+                </mxCell>
+                <mxCell id="p1c15" parent="p1c7" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#9673a6;fontSize=10;" value="&lt;b&gt;ocr.py&lt;/b&gt;&lt;br&gt;EasyOCR&lt;br&gt;pagini scanate" vertex="1">
+                    <mxGeometry height="60" width="142" x="169" y="236" as="geometry"/>
+                </mxCell>
+                <mxCell id="p1c16" parent="p1c7" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#9673a6;fontSize=10;" value="&lt;b&gt;rerank.py&lt;/b&gt;&lt;br&gt;bge-reranker-v2-m3&lt;br&gt;cross-encoder" vertex="1">
+                    <mxGeometry height="60" width="142" x="323" y="236" as="geometry"/>
+                </mxCell>
+                <mxCell id="p1c17" parent="p1c7" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#9673a6;fontSize=10;" value="&lt;b&gt;storage.py&lt;/b&gt;&lt;br&gt;sincronizarea surselor externe" vertex="1">
+                    <mxGeometry height="56" width="219" x="15" y="308" as="geometry"/>
+                </mxCell>
+                <mxCell id="p1c18" parent="p1c7" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#9673a6;fontSize=10;" value="&lt;b&gt;backup.py · restore.py&lt;/b&gt;&lt;br&gt;backup criptat în S3" vertex="1">
+                    <mxGeometry height="56" width="219" x="246" y="308" as="geometry"/>
+                </mxCell>
+                <mxCell id="p1c19" parent="p1c7" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#9673a6;fontSize=10;" value="&lt;b&gt;monitor.py&lt;/b&gt;&lt;br&gt;resurse, latențe, erori" vertex="1">
+                    <mxGeometry height="52" width="219" x="15" y="376" as="geometry"/>
+                </mxCell>
+                <mxCell id="p1c20" parent="p1c7" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#9673a6;fontSize=10;" value="&lt;b&gt;config.py&lt;/b&gt;&lt;br&gt;setări (settings.json)" vertex="1">
+                    <mxGeometry height="52" width="219" x="246" y="376" as="geometry"/>
+                </mxCell>
+                <mxCell id="p1c21" parent="1" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;size=10;fillColor=#f5f5f5;strokeColor=#666666;fontSize=10;" value="&lt;b&gt;Volum rag-data (/data)&lt;/b&gt;&lt;br&gt;docs/ · db/ (ChromaDB) · s3/ (cache surse)&lt;br&gt;settings.json · access.json · users.json&lt;br&gt;ldap.json · storage.json · backup.json&lt;br&gt;queries.jsonl · secret.key" vertex="1">
+                    <mxGeometry height="170" width="330" x="260" y="800" as="geometry"/>
+                </mxCell>
+                <mxCell id="p1c22" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=10;" value="&lt;b&gt;Ollama (:11434)&lt;/b&gt;&lt;br&gt;chat: qwen3.5:4b&lt;br&gt;embedding: bge-m3&lt;br&gt;modele ținute în VRAM&lt;br&gt;volum «ollama»" vertex="1">
+                    <mxGeometry height="110" width="190" x="620" y="800" as="geometry"/>
+                </mxCell>
+                <mxCell id="p1c23" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=10;" value="&lt;b&gt;ollama-pull&lt;/b&gt;&lt;br&gt;descarcă modelele la prima pornire" vertex="1">
+                    <mxGeometry height="50" width="190" x="620" y="940" as="geometry"/>
+                </mxCell>
+                <mxCell id="p1c24" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontSize=10;" value="&lt;b&gt;GPU NVIDIA&lt;/b&gt;&lt;br&gt;Ollama, reranker, OCR&lt;br&gt;(PyTorch CUDA)" vertex="1">
+                    <mxGeometry height="90" width="150" x="840" y="810" as="geometry"/>
+                </mxCell>
+                <mxCell id="p1c25" parent="1" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;size=10;fillColor=#f5f5f5;strokeColor=#666666;fontSize=10;" value="&lt;b&gt;rag-models&lt;/b&gt;&lt;br&gt;reranker,&lt;br&gt;modele OCR" vertex="1">
+                    <mxGeometry height="110" width="105" x="1005" y="810" as="geometry"/>
+                </mxCell>
+                <mxCell id="p1c26" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=10;" value="&lt;b&gt;Active Directory / LDAP&lt;/b&gt;&lt;br&gt;utilizatori și grupe (ldap3, LDAPS)&lt;br&gt;Kerberos pentru login automat (pyspnego + keytab)" vertex="1">
+                    <mxGeometry height="90" width="300" x="1250" y="300" as="geometry"/>
+                </mxCell>
+                <mxCell id="p1c27" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=10;" value="&lt;b&gt;Surse externe de documente&lt;/b&gt;&lt;br&gt;S3 / MinIO / Ceph (boto3)&lt;br&gt;folder de rețea SMB (smbprotocol)&lt;br&gt;SharePoint Online (Microsoft Graph)&lt;br&gt;folder local sau UNC" vertex="1">
+                    <mxGeometry height="100" width="300" x="1250" y="420" as="geometry"/>
+                </mxCell>
+                <mxCell id="p1c28" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=10;" value="&lt;b&gt;Bucket S3 de backup&lt;/b&gt;&lt;br&gt;arhivă .tar.gz.enc&lt;br&gt;AES-256-GCM, cheie din fraza-parolă (scrypt)" vertex="1">
+                    <mxGeometry height="80" width="300" x="1250" y="540" as="geometry"/>
+                </mxCell>
+                <mxCell id="p1c29" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=10;" value="&lt;b&gt;Internet — doar la instalare&lt;/b&gt;&lt;br&gt;modele Ollama, HuggingFace (reranker), EasyOCR" vertex="1">
+                    <mxGeometry height="70" width="300" x="1250" y="635" as="geometry"/>
+                </mxCell>
+                <mxCell id="p1c30" edge="1" parent="1" source="p1c3" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=10;labelBackgroundColor=#ffffff;endArrow=classic;entryX=0;entryY=0.25;entryDx=0;entryDy=0;" target="p1c5" value="HTTPS">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="p1c31" edge="1" parent="1" source="p1c4" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=10;labelBackgroundColor=#ffffff;endArrow=classic;entryX=0;entryY=0.75;entryDx=0;entryDy=0;" target="p1c5" value="HTTPS">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="p1c32" edge="1" parent="1" source="p1c5" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=10;labelBackgroundColor=#ffffff;endArrow=classic;exitX=0.5;exitY=0;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" target="p1c6" value="/">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="p1c33" edge="1" parent="1" source="p1c5" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=10;labelBackgroundColor=#ffffff;endArrow=classic;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.25;entryDx=0;entryDy=0;" target="p1c7" value="/api/*">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="p1c34" edge="1" parent="1" source="p1c7" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=10;labelBackgroundColor=#ffffff;endArrow=classic;startArrow=classic;exitX=0.115;exitY=1;exitDx=0;exitDy=0;entryX=0.833;entryY=0;entryDx=0;entryDy=0;" target="p1c21" value="fișiere, index, jurnale">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="p1c35" edge="1" parent="1" source="p1c7" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=10;labelBackgroundColor=#ffffff;endArrow=classic;exitX=0.49;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" target="p1c22" value="chat · embed · modele (HTTP)">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="p1c36" edge="1" parent="1" source="p1c7" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=10;labelBackgroundColor=#ffffff;endArrow=classic;exitX=0.906;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" target="p1c24" value="reranker · OCR">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="p1c37" edge="1" parent="1" source="p1c22" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=10;labelBackgroundColor=#ffffff;endArrow=classic;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" target="p1c24" value="">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="p1c38" edge="1" parent="1" source="p1c23" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=10;labelBackgroundColor=#ffffff;endArrow=classic;exitX=0.5;exitY=0;exitDx=0;exitDy=0;entryX=0.5;entryY=1;entryDx=0;entryDy=0;" target="p1c22" value="">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="p1c39" edge="1" parent="1" source="p1c7" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=10;labelBackgroundColor=#ffffff;endArrow=classic;exitX=1;exitY=0.966;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" target="p1c25" value="">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="p1c40" edge="1" parent="1" source="p1c7" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=10;labelBackgroundColor=#ffffff;endArrow=classic;exitX=1;exitY=0.148;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" target="p1c26" value="LDAPS">
+                    <mxGeometry relative="1" x="-0.4" as="geometry"/>
+                </mxCell>
+                <mxCell id="p1c41" edge="1" parent="1" source="p1c7" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=10;labelBackgroundColor=#ffffff;endArrow=classic;exitX=1;exitY=0.432;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" target="p1c27" value="sincronizare (doar citire)">
+                    <mxGeometry relative="1" x="-0.4" as="geometry"/>
+                </mxCell>
+                <mxCell id="p1c42" edge="1" parent="1" source="p1c7" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=10;labelBackgroundColor=#ffffff;endArrow=classic;exitX=1;exitY=0.682;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" target="p1c28" value="backup zilnic">
+                    <mxGeometry relative="1" x="-0.4" as="geometry"/>
+                </mxCell>
+                <mxCell id="p1c43" edge="1" parent="1" source="p1c7" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=10;labelBackgroundColor=#ffffff;endArrow=classic;dashed=1;exitX=1;exitY=0.886;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" target="p1c29" value="descărcare modele">
+                    <mxGeometry relative="1" x="-0.4" as="geometry"/>
+                </mxCell>
+            </root>
+        </mxGraphModel>
+    </diagram>
+    <diagram id="p2" name="2. Fluxul unei întrebări">
+        <mxGraphModel dx="1400" dy="900" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1260" pageHeight="1750" math="0" shadow="0">
+            <root>
+                <mxCell id="0"/>
+                <mxCell id="1" parent="0"/>
+                <mxCell id="p2c1" value="Fluxul unei întrebări: de la browser la răspunsul cu citări" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;fontSize=16;fontStyle=1;" vertex="1" parent="1">
+                    <mxGeometry x="40" y="20" width="900" height="30" as="geometry"/>
+                </mxCell>
+                <mxCell id="p2c2" value="Browser (Next.js)" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#fafafa;strokeColor=#cccccc;verticalAlign=top;fontStyle=1;fontSize=12;spacingTop=4;" vertex="1" parent="1">
+                    <mxGeometry x="40" y="70" width="300" height="1650" as="geometry"/>
+                </mxCell>
+                <mxCell id="p2c3" value="Backend (FastAPI)" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#fafafa;strokeColor=#cccccc;verticalAlign=top;fontStyle=1;fontSize=12;spacingTop=4;" vertex="1" parent="1">
+                    <mxGeometry x="370" y="70" width="500" height="1650" as="geometry"/>
+                </mxCell>
+                <mxCell id="p2c4" value="Modele și date" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#fafafa;strokeColor=#cccccc;verticalAlign=top;fontStyle=1;fontSize=12;spacingTop=4;" vertex="1" parent="1">
+                    <mxGeometry x="900" y="70" width="320" height="1650" as="geometry"/>
+                </mxCell>
+                <mxCell id="p2c5" value="&lt;b&gt;1. Utilizatorul trimite întrebarea&lt;/b&gt;&lt;br&gt;ChatApp.tsx → POST /api/chat&lt;br&gt;{q, history} + token Bearer (dacă e logat)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=10;" vertex="1" parent="1">
+                    <mxGeometry x="60" y="120" width="260" height="70" as="geometry"/>
+                </mxCell>
+                <mxCell id="p2c6" value="&lt;b&gt;2. main.py · chat()&lt;/b&gt;&lt;br&gt;auth.require_user: identitatea din token&lt;br&gt;mod public: anonim permis · mod LDAP: 401 fără token" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=10;" vertex="1" parent="1">
+                    <mxGeometry x="400" y="120" width="440" height="70" as="geometry"/>
+                </mxCell>
+                <mxCell id="p2c7" value="&lt;b&gt;3. access.allowed_sources()&lt;/b&gt;&lt;br&gt;documentele vizibile pentru grupele utilizatorului&lt;br&gt;admin: toate · anonim: doar cele fără restricții" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=10;" vertex="1" parent="1">
+                    <mxGeometry x="400" y="220" width="440" height="70" as="geometry"/>
+                </mxCell>
+                <mxCell id="p2c8" value="Există istoric și&lt;br&gt;rewrite_followups&lt;br&gt;este activ?" style="rhombus;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=10;" vertex="1" parent="1">
+                    <mxGeometry x="500" y="315" width="240" height="100" as="geometry"/>
+                </mxCell>
+                <mxCell id="p2c9" value="&lt;b&gt;4. retrieval.rewrite_query()&lt;/b&gt;&lt;br&gt;„Și pentru Premium?” devine o întrebare completă (folosită doar la căutare)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=10;" vertex="1" parent="1">
+                    <mxGeometry x="400" y="440" width="440" height="60" as="geometry"/>
+                </mxCell>
+                <mxCell id="p2c10" value="&lt;b&gt;Ollama · modelul de chat&lt;/b&gt;&lt;br&gt;temperature 0, maxim 100 de tokeni" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=10;" vertex="1" parent="1">
+                    <mxGeometry x="930" y="440" width="260" height="60" as="geometry"/>
+                </mxCell>
+                <mxCell id="p2c11" value="5. engine.search() — căutare hibridă" style="swimlane;whiteSpace=wrap;html=1;startSize=28;fillColor=#e1d5e7;strokeColor=#9673a6;swimlaneFillColor=#faf5fc;fontSize=11;" vertex="1" parent="1">
+                    <mxGeometry x="400" y="530" width="440" height="420" as="geometry"/>
+                </mxCell>
+                <mxCell id="p2c12" value="&lt;b&gt;a)&lt;/b&gt; embed(întrebare) → vectorul întrebării" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#9673a6;fontSize=10;" vertex="1" parent="p2c11">
+                    <mxGeometry x="15" y="35" width="410" height="45" as="geometry"/>
+                </mxCell>
+                <mxCell id="p2c13" value="&lt;b&gt;b)&lt;/b&gt; ChromaDB: primele 30 după similaritate cosinus, filtrate pe documentele permise" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#9673a6;fontSize=10;" vertex="1" parent="p2c11">
+                    <mxGeometry x="15" y="95" width="410" height="45" as="geometry"/>
+                </mxCell>
+                <mxCell id="p2c14" value="&lt;b&gt;c)&lt;/b&gt; BM25: primele 30 după termeni exacți (dacă hybrid_search e activ)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#9673a6;fontSize=10;" vertex="1" parent="p2c11">
+                    <mxGeometry x="15" y="155" width="410" height="45" as="geometry"/>
+                </mxCell>
+                <mxCell id="p2c15" value="&lt;b&gt;d)&lt;/b&gt; RRF: fuziunea clasamentului vectorial cu cel lexical" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#9673a6;fontSize=10;" vertex="1" parent="p2c11">
+                    <mxGeometry x="15" y="215" width="410" height="45" as="geometry"/>
+                </mxCell>
+                <mxCell id="p2c16" value="&lt;b&gt;e)&lt;/b&gt; Prag: scor ≥ min_score sau în primele 5 lexicale (se păstrează minim 2)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#9673a6;fontSize=10;" vertex="1" parent="p2c11">
+                    <mxGeometry x="15" y="275" width="410" height="45" as="geometry"/>
+                </mxCell>
+                <mxCell id="p2c17" value="&lt;b&gt;f)&lt;/b&gt; Rerank: gpu = cross-encoder pe primele 20 · llm = modelul de chat · off&lt;br&gt;rămân primele top_k fragmente (implicit 5)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#9673a6;fontSize=10;" vertex="1" parent="p2c11">
+                    <mxGeometry x="15" y="335" width="410" height="60" as="geometry"/>
+                </mxCell>
+                <mxCell id="p2c18" value="Ollama · bge-m3 (embedding)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=10;" vertex="1" parent="1">
+                    <mxGeometry x="930" y="565" width="260" height="45" as="geometry"/>
+                </mxCell>
+                <mxCell id="p2c19" value="ChromaDB (data/db): vectori, text, metadate" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=10;" vertex="1" parent="1">
+                    <mxGeometry x="930" y="625" width="260" height="45" as="geometry"/>
+                </mxCell>
+                <mxCell id="p2c20" value="Index BM25 în memorie, reconstruit când se schimbă colecția" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=10;" vertex="1" parent="1">
+                    <mxGeometry x="930" y="685" width="260" height="45" as="geometry"/>
+                </mxCell>
+                <mxCell id="p2c21" value="&lt;b&gt;rerank.py&lt;/b&gt;&lt;br&gt;bge-reranker-v2-m3 pe GPU (fp16)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontSize=10;" vertex="1" parent="1">
+                    <mxGeometry x="930" y="865" width="260" height="60" as="geometry"/>
+                </mxCell>
+                <mxCell id="p2c22" value="&lt;b&gt;6. Eveniment „meta”&lt;/b&gt;: sursele găsite, modelul, timpul de căutare, întrebarea rescrisă" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=10;" vertex="1" parent="1">
+                    <mxGeometry x="400" y="980" width="440" height="50" as="geometry"/>
+                </mxCell>
+                <mxCell id="p2c23" value="Afișează „Am găsit N fragmente relevante, generez răspunsul…”" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=10;" vertex="1" parent="1">
+                    <mxGeometry x="60" y="980" width="260" height="50" as="geometry"/>
+                </mxCell>
+                <mxCell id="p2c24" value="&lt;b&gt;7. Construirea promptului&lt;/b&gt;&lt;br&gt;system: system_prompt + data de azi și regulile de valabilitate&lt;br&gt;istoric: ultimele history_turns schimburi de replici&lt;br&gt;user: Context [1] document, pagină + textul fragmentului,&lt;br&gt;adnotat cu [ÎN VIGOARE ACUM] / [EXPIRAT] / [VIITOR], apoi Întrebarea" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=10;" vertex="1" parent="1">
+                    <mxGeometry x="400" y="1060" width="440" height="110" as="geometry"/>
+                </mxCell>
+                <mxCell id="p2c25" value="&lt;b&gt;8. ollama.chat(stream=True)&lt;/b&gt;&lt;br&gt;num_ctx, temperature, num_predict, think (opțional)&lt;br&gt;fiecare bucată devine eveniment „thinking” sau „token”" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=10;" vertex="1" parent="1">
+                    <mxGeometry x="400" y="1200" width="440" height="70" as="geometry"/>
+                </mxCell>
+                <mxCell id="p2c26" value="&lt;b&gt;Ollama · modelul de chat (qwen3.5:4b)&lt;/b&gt;&lt;br&gt;rămâne în VRAM (keep_alive = -1)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=10;" vertex="1" parent="1">
+                    <mxGeometry x="930" y="1205" width="260" height="60" as="geometry"/>
+                </mxCell>
+                <mxCell id="p2c27" value="Răspunsul apare token cu token (Markdown, citări [n] clicabile)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=10;" vertex="1" parent="1">
+                    <mxGeometry x="60" y="1205" width="260" height="60" as="geometry"/>
+                </mxCell>
+                <mxCell id="p2c28" value="&lt;b&gt;9. Eveniment „done” + engine.log_query()&lt;/b&gt;&lt;br&gt;primul token, durata totală, tokeni pe secundă" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=10;" vertex="1" parent="1">
+                    <mxGeometry x="400" y="1300" width="440" height="60" as="geometry"/>
+                </mxCell>
+                <mxCell id="p2c29" value="&lt;b&gt;data/queries.jsonl&lt;/b&gt;&lt;br&gt;utilizator, întrebare, surse, timpi" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=10;" vertex="1" parent="1">
+                    <mxGeometry x="930" y="1300" width="260" height="60" as="geometry"/>
+                </mxCell>
+                <mxCell id="p2c30" value="Afișează timpii: primul token, total, tokeni/s" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=10;" vertex="1" parent="1">
+                    <mxGeometry x="60" y="1300" width="260" height="60" as="geometry"/>
+                </mxCell>
+                <mxCell id="p2c31" value="&lt;b&gt;10. retrieval.suggest_questions() (dacă suggest_followups)&lt;/b&gt;&lt;br&gt;3 întrebări al căror răspuns se află în fragmentele găsite&lt;br&gt;răspuns JSON validat cu schemă, fără duplicate" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=10;" vertex="1" parent="1">
+                    <mxGeometry x="400" y="1390" width="440" height="70" as="geometry"/>
+                </mxCell>
+                <mxCell id="p2c32" value="&lt;b&gt;Ollama · modelul de chat&lt;/b&gt;&lt;br&gt;temperature 0.4" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=10;" vertex="1" parent="1">
+                    <mxGeometry x="930" y="1395" width="260" height="60" as="geometry"/>
+                </mxCell>
+                <mxCell id="p2c33" value="„Te-ar mai putea interesa” — un click trimite întrebarea" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=10;" vertex="1" parent="1">
+                    <mxGeometry x="60" y="1395" width="260" height="60" as="geometry"/>
+                </mxCell>
+                <mxCell id="p2c34" value="&lt;b&gt;11. Click pe o citare [n]&lt;/b&gt;&lt;br&gt;SourceViewer cere fișierul:&lt;br&gt;GET /api/files/{nume}?token=…" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=10;" vertex="1" parent="1">
+                    <mxGeometry x="60" y="1500" width="260" height="80" as="geometry"/>
+                </mxCell>
+                <mxCell id="p2c35" value="&lt;b&gt;main.py · get_file()&lt;/b&gt;&lt;br&gt;404 dacă documentul nu e în setul permis utilizatorului&lt;br&gt;PDF: fișierul original · Word și Excel: textul extras" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=10;" vertex="1" parent="1">
+                    <mxGeometry x="400" y="1500" width="440" height="80" as="geometry"/>
+                </mxCell>
+                <mxCell id="p2c36" value="data/docs (încărcate manual) și data/s3 (cache-ul surselor externe)" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=10;" vertex="1" parent="1">
+                    <mxGeometry x="930" y="1510" width="260" height="60" as="geometry"/>
+                </mxCell>
+                <mxCell id="p2c37" value="Pagina PDF randată cu react-pdf, cu marcaj galben pe coordonatele („boxes”) fragmentului" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=10;" vertex="1" parent="1">
+                    <mxGeometry x="60" y="1620" width="260" height="70" as="geometry"/>
+                </mxCell>
+                <mxCell id="p2c38" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=10;labelBackgroundColor=#ffffff;endArrow=classic;" edge="1" parent="1" source="p2c5" target="p2c6">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="p2c39" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=10;labelBackgroundColor=#ffffff;endArrow=classic;" edge="1" parent="1" source="p2c6" target="p2c7">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="p2c40" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=10;labelBackgroundColor=#ffffff;endArrow=classic;" edge="1" parent="1" source="p2c7" target="p2c8">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="p2c41" value="da" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=10;labelBackgroundColor=#ffffff;endArrow=classic;" edge="1" parent="1" source="p2c8" target="p2c9">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="p2c42" value="nu" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=10;labelBackgroundColor=#ffffff;endArrow=classic;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=0.25;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="p2c8" target="p2c11">
+                    <mxGeometry relative="1" as="geometry">
+                        <Array as="points">
+                            <mxPoint x="385" y="365"/>
+                            <mxPoint x="385" y="515"/>
+                        </Array>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="p2c43" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=10;labelBackgroundColor=#ffffff;endArrow=classic;startArrow=classic;" edge="1" parent="1" source="p2c9" target="p2c10">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="p2c44" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=10;labelBackgroundColor=#ffffff;endArrow=classic;" edge="1" parent="1" source="p2c9" target="p2c11">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="p2c45" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=10;labelBackgroundColor=#ffffff;endArrow=classic;" edge="1" parent="1" source="p2c12" target="p2c13">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="p2c46" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=10;labelBackgroundColor=#ffffff;endArrow=classic;" edge="1" parent="1" source="p2c13" target="p2c14">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="p2c47" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=10;labelBackgroundColor=#ffffff;endArrow=classic;" edge="1" parent="1" source="p2c14" target="p2c15">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="p2c48" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=10;labelBackgroundColor=#ffffff;endArrow=classic;" edge="1" parent="1" source="p2c15" target="p2c16">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="p2c49" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=10;labelBackgroundColor=#ffffff;endArrow=classic;" edge="1" parent="1" source="p2c16" target="p2c17">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="p2c50" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=10;labelBackgroundColor=#ffffff;endArrow=classic;startArrow=classic;" edge="1" parent="1" source="p2c12" target="p2c18">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="p2c51" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=10;labelBackgroundColor=#ffffff;endArrow=classic;startArrow=classic;" edge="1" parent="1" source="p2c13" target="p2c19">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="p2c52" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=10;labelBackgroundColor=#ffffff;endArrow=classic;startArrow=classic;" edge="1" parent="1" source="p2c14" target="p2c20">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="p2c53" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=10;labelBackgroundColor=#ffffff;endArrow=classic;startArrow=classic;" edge="1" parent="1" source="p2c17" target="p2c21">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="p2c54" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=10;labelBackgroundColor=#ffffff;endArrow=classic;" edge="1" parent="1" source="p2c11" target="p2c22">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="p2c55" value="meta" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=10;labelBackgroundColor=#ffffff;endArrow=classic;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=1;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="p2c22" target="p2c23">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="p2c56" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=10;labelBackgroundColor=#ffffff;endArrow=classic;" edge="1" parent="1" source="p2c22" target="p2c24">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="p2c57" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=10;labelBackgroundColor=#ffffff;endArrow=classic;" edge="1" parent="1" source="p2c24" target="p2c25">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="p2c58" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=10;labelBackgroundColor=#ffffff;endArrow=classic;startArrow=classic;" edge="1" parent="1" source="p2c25" target="p2c26">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="p2c59" value="token" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=10;labelBackgroundColor=#ffffff;endArrow=classic;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=1;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="p2c25" target="p2c27">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="p2c60" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=10;labelBackgroundColor=#ffffff;endArrow=classic;" edge="1" parent="1" source="p2c25" target="p2c28">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="p2c61" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=10;labelBackgroundColor=#ffffff;endArrow=classic;" edge="1" parent="1" source="p2c28" target="p2c29">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="p2c62" value="done" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=10;labelBackgroundColor=#ffffff;endArrow=classic;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=1;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="p2c28" target="p2c30">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="p2c63" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=10;labelBackgroundColor=#ffffff;endArrow=classic;" edge="1" parent="1" source="p2c28" target="p2c31">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="p2c64" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=10;labelBackgroundColor=#ffffff;endArrow=classic;startArrow=classic;" edge="1" parent="1" source="p2c31" target="p2c32">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="p2c65" value="suggestions" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=10;labelBackgroundColor=#ffffff;endArrow=classic;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=1;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="p2c31" target="p2c33">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="p2c66" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=10;labelBackgroundColor=#ffffff;endArrow=classic;" edge="1" parent="1" source="p2c34" target="p2c35">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="p2c67" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=10;labelBackgroundColor=#ffffff;endArrow=classic;" edge="1" parent="1" source="p2c35" target="p2c36">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="p2c68" value="fișier" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=10;labelBackgroundColor=#ffffff;endArrow=classic;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=1;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="p2c35" target="p2c37">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+            </root>
+        </mxGraphModel>
+    </diagram>
+    <diagram id="p3" name="3. Indexarea documentelor">
+        <mxGraphModel dx="1400" dy="900" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1300" pageHeight="1450" math="0" shadow="0">
+            <root>
+                <mxCell id="0"/>
+                <mxCell id="1" parent="0"/>
+                <mxCell id="p3c1" value="Indexarea documentelor: de la fișier la fragmente căutabile" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;fontSize=16;fontStyle=1;" vertex="1" parent="1">
+                    <mxGeometry x="40" y="20" width="900" height="30" as="geometry"/>
+                </mxCell>
+                <mxCell id="p3c2" value="&lt;b&gt;Încărcare manuală&lt;/b&gt;&lt;br&gt;Admin → Documente (drag and drop)&lt;br&gt;POST /api/admin/documents?name=…&lt;br&gt;fișierul se scrie în data/docs/&lt;br&gt;engine.enqueue(nume, force=True)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=10;align=left;spacingLeft=8;" vertex="1" parent="1">
+                    <mxGeometry x="40" y="80" width="380" height="190" as="geometry"/>
+                </mxCell>
+                <mxCell id="p3c3" value="&lt;b&gt;Surse externe — storage.sync()&lt;/b&gt;&lt;br&gt;scheduler: la 30 s caută sursele scadente (sync_minutes)&lt;br&gt;1. listează fișierele din S3 / SMB / SharePoint / folder&lt;br&gt;2. păstrează extensiile suportate, sub max_file_mb, fără ~$&lt;br&gt;3. compară cu manifestul (ETag sau mtime + mărime)&lt;br&gt;4. descarcă doar ce e nou sau modificat în data/s3/&amp;lt;id&amp;gt;/&lt;br&gt;5. ce a dispărut din sursă se șterge și din index" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=10;align=left;spacingLeft=8;" vertex="1" parent="1">
+                    <mxGeometry x="460" y="80" width="380" height="190" as="geometry"/>
+                </mxCell>
+                <mxCell id="p3c4" value="&lt;b&gt;Pornire și reindexare&lt;/b&gt;&lt;br&gt;la pornire: enqueue_all() verifică fiecare document&lt;br&gt;Admin → „Reindexează” (un document sau toate)&lt;br&gt;schimbarea embed_model / chunk_size / chunk_overlap&lt;br&gt;→ engine.rebuild(): colecție nouă + reindexare completă&lt;br&gt;creșterea INDEX_VERSION în cod → reindexare automată" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=10;align=left;spacingLeft=8;" vertex="1" parent="1">
+                    <mxGeometry x="880" y="80" width="380" height="190" as="geometry"/>
+                </mxCell>
+                <mxCell id="p3c5" value="&lt;b&gt;Coada de indexare (engine._jobs)&lt;/b&gt;&lt;br&gt;un singur worker în fundal · stare: queued → indexing → ready / error" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=10;" vertex="1" parent="1">
+                    <mxGeometry x="460" y="320" width="380" height="60" as="geometry"/>
+                </mxCell>
+                <mxCell id="p3c6" value="Hash MD5 și&lt;br&gt;INDEX_VERSION&lt;br&gt;neschimbate,&lt;br&gt;fără force?" style="rhombus;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=10;" vertex="1" parent="1">
+                    <mxGeometry x="540" y="420" width="220" height="110" as="geometry"/>
+                </mxCell>
+                <mxCell id="p3c7" value="Sărit: documentul rămâne „ready”, nimic nu se recalculează" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=10;" vertex="1" parent="1">
+                    <mxGeometry x="880" y="445" width="300" height="60" as="geometry"/>
+                </mxCell>
+                <mxCell id="p3c8" value="&lt;b&gt;engine.extract()&lt;/b&gt; — alege extractorul după extensia fișierului" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=10;" vertex="1" parent="1">
+                    <mxGeometry x="460" y="570" width="380" height="40" as="geometry"/>
+                </mxCell>
+                <mxCell id="p3c9" value="&lt;b&gt;PDF — pdfplumber&lt;/b&gt;&lt;br&gt;• tabele → rânduri „Secțiune › Serviciu | Coloană: valoare”&lt;br&gt;• text citit coloană cu coloană&lt;br&gt;• antet și subsol repetat eliminate&lt;br&gt;• coordonate pe pagină (boxes)&lt;br&gt;• pagini scanate → OCR (EasyOCR, 300 DPI)&lt;br&gt;• la eroare → pypdf, text simplu" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#9673a6;fontSize=10;align=left;spacingLeft=8;" vertex="1" parent="1">
+                    <mxGeometry x="40" y="660" width="290" height="190" as="geometry"/>
+                </mxCell>
+                <mxCell id="p3c10" value="&lt;b&gt;Word — python-docx&lt;/b&gt;&lt;br&gt;• titlurile devin contextul fragmentului&lt;br&gt;• tabele → rânduri explicite&lt;br&gt;• listele rămân marcate" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#9673a6;fontSize=10;align=left;spacingLeft=8;" vertex="1" parent="1">
+                    <mxGeometry x="350" y="660" width="290" height="190" as="geometry"/>
+                </mxCell>
+                <mxCell id="p3c11" value="&lt;b&gt;Excel — openpyxl&lt;/b&gt;&lt;br&gt;• fiecare foaie vizibilă = un tabel&lt;br&gt;• celule unite completate&lt;br&gt;• procente, sume și date formatate ca în Excel&lt;br&gt;• valorile calculate ale formulelor" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#9673a6;fontSize=10;align=left;spacingLeft=8;" vertex="1" parent="1">
+                    <mxGeometry x="660" y="660" width="290" height="190" as="geometry"/>
+                </mxCell>
+                <mxCell id="p3c12" value="&lt;b&gt;TXT · MD · CSV · JSON · HTML&lt;/b&gt;&lt;br&gt;• text simplu (HTML fără taguri)&lt;br&gt;• împărțire pe paragrafe&lt;br&gt;• chunk_size 900, chunk_overlap 150" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#9673a6;fontSize=10;align=left;spacingLeft=8;" vertex="1" parent="1">
+                    <mxGeometry x="970" y="660" width="290" height="190" as="geometry"/>
+                </mxCell>
+                <mxCell id="p3c13" value="&lt;b&gt;Fragmente (Piece)&lt;/b&gt;&lt;br&gt;pagină · text · boxes · kind (text / tabel) · ocr" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=10;" vertex="1" parent="1">
+                    <mxGeometry x="460" y="900" width="380" height="60" as="geometry"/>
+                </mxCell>
+                <mxCell id="p3c14" value="Șterge din colecție fragmentele vechi ale documentului" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=10;" vertex="1" parent="1">
+                    <mxGeometry x="460" y="990" width="380" height="45" as="geometry"/>
+                </mxCell>
+                <mxCell id="p3c15" value="&lt;b&gt;Loturi de 32 de fragmente&lt;/b&gt;&lt;br&gt;embed(titlul documentului + textul fragmentului)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=10;" vertex="1" parent="1">
+                    <mxGeometry x="460" y="1065" width="380" height="60" as="geometry"/>
+                </mxCell>
+                <mxCell id="p3c16" value="Ollama · bge-m3 (embedding)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=10;" vertex="1" parent="1">
+                    <mxGeometry x="900" y="1065" width="300" height="60" as="geometry"/>
+                </mxCell>
+                <mxCell id="p3c17" value="&lt;b&gt;ChromaDB · collection.add()&lt;/b&gt;&lt;br&gt;id: document::n · vector · text&lt;br&gt;metadate: source, page, hash, v, kind, boxes, pw, ph, ocr" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=10;" vertex="1" parent="1">
+                    <mxGeometry x="460" y="1155" width="380" height="80" as="geometry"/>
+                </mxCell>
+                <mxCell id="p3c18" value="&lt;b&gt;data/db&lt;/b&gt;&lt;br&gt;ChromaDB, HNSW cu distanță cosinus" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;size=10;fillColor=#f5f5f5;strokeColor=#666666;fontSize=10;" vertex="1" parent="1">
+                    <mxGeometry x="900" y="1150" width="300" height="90" as="geometry"/>
+                </mxCell>
+                <mxCell id="p3c19" value="&lt;b&gt;retrieval.invalidate()&lt;/b&gt;&lt;br&gt;indexul BM25 se reconstruiește la următoarea căutare" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=10;" vertex="1" parent="1">
+                    <mxGeometry x="460" y="1265" width="380" height="55" as="geometry"/>
+                </mxCell>
+                <mxCell id="p3c20" value="&lt;b&gt;Stare „ready”&lt;/b&gt; — documentul poate fi căutat" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=10;" vertex="1" parent="1">
+                    <mxGeometry x="460" y="1350" width="380" height="45" as="geometry"/>
+                </mxCell>
+                <mxCell id="p3c21" value="&lt;b&gt;La orice eroare&lt;/b&gt;&lt;br&gt;stare „error” pe document + monitor.error()&lt;br&gt;vizibil în Admin → Documente și Monitorizare&lt;br&gt;workerul trece la următorul document" style="shape=note;whiteSpace=wrap;html=1;size=12;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=10;align=left;spacingLeft=8;" vertex="1" parent="1">
+                    <mxGeometry x="40" y="1065" width="380" height="80" as="geometry"/>
+                </mxCell>
+                <mxCell id="p3c22" value="&lt;b&gt;În timpul reindexării&lt;/b&gt;&lt;br&gt;fragmentele vechi sunt șterse înainte de a fi adăugate cele noi,&lt;br&gt;deci documentul lipsește din căutare până la final" style="shape=note;whiteSpace=wrap;html=1;size=12;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=10;align=left;spacingLeft=8;" vertex="1" parent="1">
+                    <mxGeometry x="40" y="1160" width="380" height="70" as="geometry"/>
+                </mxCell>
+                <mxCell id="p3c23" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=10;labelBackgroundColor=#ffffff;endArrow=classic;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="p3c2" target="p3c5">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="p3c24" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=10;labelBackgroundColor=#ffffff;endArrow=classic;" edge="1" parent="1" source="p3c3" target="p3c5">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="p3c25" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=10;labelBackgroundColor=#ffffff;endArrow=classic;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=1;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="p3c4" target="p3c5">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="p3c26" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=10;labelBackgroundColor=#ffffff;endArrow=classic;" edge="1" parent="1" source="p3c5" target="p3c6">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="p3c27" value="da" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=10;labelBackgroundColor=#ffffff;endArrow=classic;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="p3c6" target="p3c7">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="p3c28" value="nu" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=10;labelBackgroundColor=#ffffff;endArrow=classic;" edge="1" parent="1" source="p3c6" target="p3c8">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="p3c29" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=10;labelBackgroundColor=#ffffff;endArrow=classic;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="p3c8" target="p3c9">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="p3c30" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=10;labelBackgroundColor=#ffffff;endArrow=classic;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="p3c9" target="p3c13">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="p3c31" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=10;labelBackgroundColor=#ffffff;endArrow=classic;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="p3c8" target="p3c10">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="p3c32" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=10;labelBackgroundColor=#ffffff;endArrow=classic;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="p3c10" target="p3c13">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="p3c33" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=10;labelBackgroundColor=#ffffff;endArrow=classic;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="p3c8" target="p3c11">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="p3c34" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=10;labelBackgroundColor=#ffffff;endArrow=classic;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="p3c11" target="p3c13">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="p3c35" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=10;labelBackgroundColor=#ffffff;endArrow=classic;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="p3c8" target="p3c12">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="p3c36" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=10;labelBackgroundColor=#ffffff;endArrow=classic;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="p3c12" target="p3c13">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="p3c37" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=10;labelBackgroundColor=#ffffff;endArrow=classic;" edge="1" parent="1" source="p3c13" target="p3c14">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="p3c38" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=10;labelBackgroundColor=#ffffff;endArrow=classic;" edge="1" parent="1" source="p3c14" target="p3c15">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="p3c39" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=10;labelBackgroundColor=#ffffff;endArrow=classic;startArrow=classic;" edge="1" parent="1" source="p3c15" target="p3c16">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="p3c40" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=10;labelBackgroundColor=#ffffff;endArrow=classic;" edge="1" parent="1" source="p3c15" target="p3c17">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="p3c41" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=10;labelBackgroundColor=#ffffff;endArrow=classic;" edge="1" parent="1" source="p3c17" target="p3c18">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="p3c42" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=10;labelBackgroundColor=#ffffff;endArrow=classic;" edge="1" parent="1" source="p3c17" target="p3c19">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="p3c43" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=10;labelBackgroundColor=#ffffff;endArrow=classic;" edge="1" parent="1" source="p3c19" target="p3c20">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+            </root>
+        </mxGraphModel>
+    </diagram>
+    <diagram id="p4" name="4. Autentificare și acces">
+        <mxGraphModel dx="1400" dy="900" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1300" pageHeight="1150" math="0" shadow="0">
+            <root>
+                <mxCell id="0"/>
+                <mxCell id="1" parent="0"/>
+                <mxCell id="p4c1" value="Autentificare și acces: cine intră și ce documente vede" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;fontSize=16;fontStyle=1;" vertex="1" parent="1">
+                    <mxGeometry x="40" y="20" width="900" height="30" as="geometry"/>
+                </mxCell>
+                <mxCell id="p4c2" value="&lt;b&gt;Administrator local (acces de urgență)&lt;/b&gt;&lt;br&gt;POST /api/auth/login, utilizator „admin” sau gol&lt;br&gt;parola: PBKDF2-SHA256, 200 000 de iterații, în settings.json&lt;br&gt;până la prima schimbare: RAG_ADMIN_PASSWORD (implicit „admin”)&lt;br&gt;funcționează și când LDAP nu răspunde" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=10;align=left;spacingLeft=8;" vertex="1" parent="1">
+                    <mxGeometry x="40" y="80" width="380" height="150" as="geometry"/>
+                </mxCell>
+                <mxCell id="p4c3" value="&lt;b&gt;Utilizator LDAP / Active Directory&lt;/b&gt;&lt;br&gt;POST /api/auth/login cu utilizator și parolă&lt;br&gt;1. contul de serviciu caută utilizatorul (filtru escapat)&lt;br&gt;2. bind cu DN-ul utilizatorului și parola lui&lt;br&gt;3. se citesc grupele (și cele imbricate, în AD)&lt;br&gt;configurare: data/ldap.json, parola de serviciu criptată" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=10;align=left;spacingLeft=8;" vertex="1" parent="1">
+                    <mxGeometry x="460" y="80" width="380" height="150" as="geometry"/>
+                </mxCell>
+                <mxCell id="p4c4" value="&lt;b&gt;Login automat cu contul Windows (Kerberos)&lt;/b&gt;&lt;br&gt;GET /api/auth/sso → 401 „WWW-Authenticate: Negotiate”&lt;br&gt;browserul retrimite cererea cu tichetul Kerberos&lt;br&gt;pyspnego validează tichetul cu keytab-ul serviciului&lt;br&gt;se verifică realm-ul; grupele se citesc din LDAP" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=10;align=left;spacingLeft=8;" vertex="1" parent="1">
+                    <mxGeometry x="880" y="80" width="380" height="150" as="geometry"/>
+                </mxCell>
+                <mxCell id="p4c5" value="&lt;b&gt;access.role_for(grupele utilizatorului)&lt;/b&gt;&lt;br&gt;o grupă în admin_groups → rol „admin”&lt;br&gt;user_groups gol sau o grupă potrivită → rol „user”&lt;br&gt;altfel → 403, fără acces" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=10;" vertex="1" parent="1">
+                    <mxGeometry x="460" y="300" width="380" height="90" as="geometry"/>
+                </mxCell>
+                <mxCell id="p4c6" value="&lt;b&gt;data/access.json — politica de acces&lt;/b&gt;&lt;br&gt;auth_mode: public | ldap&lt;br&gt;admin_groups · user_groups&lt;br&gt;documents: grupele care văd fiecare document" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=10;" vertex="1" parent="1">
+                    <mxGeometry x="880" y="300" width="380" height="90" as="geometry"/>
+                </mxCell>
+                <mxCell id="p4c7" value="&lt;b&gt;access.record_login() → data/users.json&lt;/b&gt;&lt;br&gt;profil, grupe, rol, primul și ultimul login" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=10;" vertex="1" parent="1">
+                    <mxGeometry x="460" y="420" width="380" height="60" as="geometry"/>
+                </mxCell>
+                <mxCell id="p4c8" value="&lt;b&gt;Protecție la încercări repetate&lt;/b&gt;&lt;br&gt;5 eșecuri în 5 minute pe utilizator + IP → 429, blocare 5 minute" style="shape=note;whiteSpace=wrap;html=1;size=12;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=10;align=left;spacingLeft=8;" vertex="1" parent="1">
+                    <mxGeometry x="880" y="420" width="380" height="60" as="geometry"/>
+                </mxCell>
+                <mxCell id="p4c9" value="&lt;b&gt;auth.make_token()&lt;/b&gt;&lt;br&gt;{sub, iat, exp = +12 ore} semnat HMAC-SHA256 cu data/secret.key&lt;br&gt;browserul îl ține în localStorage și îl trimite ca „Authorization: Bearer”" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=10;" vertex="1" parent="1">
+                    <mxGeometry x="460" y="510" width="380" height="80" as="geometry"/>
+                </mxCell>
+                <mxCell id="p4c10" value="&lt;b&gt;Token fără stare pe server&lt;/b&gt;&lt;br&gt;nu poate fi revocat înainte de expirare;&lt;br&gt;grupele folosite sunt cele salvate la ultimul login" style="shape=note;whiteSpace=wrap;html=1;size=12;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=10;align=left;spacingLeft=8;" vertex="1" parent="1">
+                    <mxGeometry x="880" y="510" width="380" height="80" as="geometry"/>
+                </mxCell>
+                <mxCell id="p4c11" value="&lt;b&gt;La fiecare cerere: auth.identity_from_token()&lt;/b&gt;&lt;br&gt;verifică semnătura și expirarea&lt;br&gt;recalculează rolul din grupele salvate + politica curentă&lt;br&gt;rol dispărut → cererea e tratată ca neautentificată" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=10;" vertex="1" parent="1">
+                    <mxGeometry x="460" y="630" width="380" height="90" as="geometry"/>
+                </mxCell>
+                <mxCell id="p4c12" value="data/users.json (grupele) + data/access.json (politica)" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=10;" vertex="1" parent="1">
+                    <mxGeometry x="880" y="645" width="380" height="60" as="geometry"/>
+                </mxCell>
+                <mxCell id="p4c13" value="&lt;b&gt;require_admin → /api/admin/*&lt;/b&gt;&lt;br&gt;401 fără token valid · 403 dacă rolul nu e „admin”" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=10;" vertex="1" parent="1">
+                    <mxGeometry x="40" y="770" width="380" height="80" as="geometry"/>
+                </mxCell>
+                <mxCell id="p4c14" value="&lt;b&gt;require_user → /api/chat, /api/files, /api/config&lt;/b&gt;&lt;br&gt;mod public: anonim permis&lt;br&gt;mod LDAP: 401 fără token valid" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=10;" vertex="1" parent="1">
+                    <mxGeometry x="460" y="770" width="380" height="80" as="geometry"/>
+                </mxCell>
+                <mxCell id="p4c15" value="&lt;b&gt;Fără autentificare&lt;/b&gt;&lt;br&gt;/api/health · /api/auth/session · /api/auth/login · /api/auth/sso" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=10;" vertex="1" parent="1">
+                    <mxGeometry x="880" y="770" width="380" height="80" as="geometry"/>
+                </mxCell>
+                <mxCell id="p4c16" value="&lt;b&gt;access.allowed_sources(identitate)&lt;/b&gt;&lt;br&gt;admin: toate documentele&lt;br&gt;utilizator: documentele fără restricții + cele restricționate la o grupă a lui&lt;br&gt;anonim (mod public): doar documentele fără restricții" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=10;" vertex="1" parent="1">
+                    <mxGeometry x="460" y="890" width="380" height="110" as="geometry"/>
+                </mxCell>
+                <mxCell id="p4c17" value="&lt;b&gt;Căutare&lt;/b&gt;&lt;br&gt;filtrul „source ∈ permise” în ChromaDB și pe rezultatele BM25" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=10;" vertex="1" parent="1">
+                    <mxGeometry x="250" y="1040" width="380" height="70" as="geometry"/>
+                </mxCell>
+                <mxCell id="p4c18" value="&lt;b&gt;Fișiere&lt;/b&gt;&lt;br&gt;/api/files/{nume} răspunde 404 pentru un document nepermis" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=10;" vertex="1" parent="1">
+                    <mxGeometry x="670" y="1040" width="380" height="70" as="geometry"/>
+                </mxCell>
+                <mxCell id="p4c19" value="rol admin" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=10;labelBackgroundColor=#ffffff;endArrow=classic;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="p4c2" target="p4c9">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="p4c20" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=10;labelBackgroundColor=#ffffff;endArrow=classic;" edge="1" parent="1" source="p4c3" target="p4c5">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="p4c21" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=10;labelBackgroundColor=#ffffff;endArrow=classic;exitX=0.053;exitY=1;exitDx=0;exitDy=0;entryX=0.75;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="p4c4" target="p4c5">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="p4c22" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=10;labelBackgroundColor=#ffffff;endArrow=classic;dashed=1;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=1;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="p4c6" target="p4c5">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="p4c23" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=10;labelBackgroundColor=#ffffff;endArrow=classic;" edge="1" parent="1" source="p4c5" target="p4c7">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="p4c24" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=10;labelBackgroundColor=#ffffff;endArrow=classic;" edge="1" parent="1" source="p4c7" target="p4c9">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="p4c25" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=10;labelBackgroundColor=#ffffff;endArrow=classic;" edge="1" parent="1" source="p4c9" target="p4c11">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="p4c26" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=10;labelBackgroundColor=#ffffff;endArrow=classic;dashed=1;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=1;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="p4c12" target="p4c11">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="p4c27" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=10;labelBackgroundColor=#ffffff;endArrow=classic;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="p4c11" target="p4c13">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="p4c28" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=10;labelBackgroundColor=#ffffff;endArrow=classic;" edge="1" parent="1" source="p4c11" target="p4c14">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="p4c29" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=10;labelBackgroundColor=#ffffff;endArrow=classic;" edge="1" parent="1" source="p4c14" target="p4c16">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="p4c30" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=10;labelBackgroundColor=#ffffff;endArrow=classic;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="p4c16" target="p4c17">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="p4c31" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=10;labelBackgroundColor=#ffffff;endArrow=classic;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="p4c16" target="p4c18">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+            </root>
+        </mxGraphModel>
+    </diagram>
+    <diagram id="p5" name="5. Procese de fundal și backup">
+        <mxGraphModel dx="1400" dy="900" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1300" pageHeight="700" math="0" shadow="0">
+            <root>
+                <mxCell id="0"/>
+                <mxCell id="1" parent="0"/>
+                <mxCell id="p5c1" value="Procese de fundal, monitorizare și backup" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;fontSize=16;fontStyle=1;" vertex="1" parent="1">
+                    <mxGeometry x="40" y="20" width="900" height="30" as="geometry"/>
+                </mxCell>
+                <mxCell id="p5c2" value="&lt;b&gt;Pornirea backend-ului&lt;/b&gt; (lifespan) — fire de execuție daemon" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=10;" vertex="1" parent="1">
+                    <mxGeometry x="460" y="80" width="380" height="50" as="geometry"/>
+                </mxCell>
+                <mxCell id="p5c3" value="&lt;b&gt;Încălzire&lt;/b&gt;&lt;br&gt;engine.warmup(): încarcă modelul de embedding, modelul de chat și reranker-ul&lt;br&gt;apoi enqueue_all(): verifică toate documentele" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#9673a6;fontSize=10;" vertex="1" parent="1">
+                    <mxGeometry x="40" y="170" width="230" height="130" as="geometry"/>
+                </mxCell>
+                <mxCell id="p5c4" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=10;labelBackgroundColor=#ffffff;endArrow=classic;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="p5c2" target="p5c3">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="p5c5" value="&lt;b&gt;Worker de indexare&lt;/b&gt;&lt;br&gt;consumă coada de indexare,&lt;br&gt;câte un document pe rând&lt;br&gt;(pagina 3)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#9673a6;fontSize=10;" vertex="1" parent="1">
+                    <mxGeometry x="285" y="170" width="230" height="130" as="geometry"/>
+                </mxCell>
+                <mxCell id="p5c6" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=10;labelBackgroundColor=#ffffff;endArrow=classic;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="p5c2" target="p5c5">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="p5c7" value="&lt;b&gt;storage.scheduler&lt;/b&gt;&lt;br&gt;la 30 s caută sursele externe scadente&lt;br&gt;sincronizare la sync_minutes&lt;br&gt;(pagina 3)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#9673a6;fontSize=10;" vertex="1" parent="1">
+                    <mxGeometry x="530" y="170" width="230" height="130" as="geometry"/>
+                </mxCell>
+                <mxCell id="p5c8" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=10;labelBackgroundColor=#ffffff;endArrow=classic;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="p5c2" target="p5c7">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="p5c9" value="&lt;b&gt;monitor.sampler&lt;/b&gt;&lt;br&gt;la 5 s: GPU, CPU, RAM, disc&lt;br&gt;ultima oră, ținută în memorie" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#9673a6;fontSize=10;" vertex="1" parent="1">
+                    <mxGeometry x="775" y="170" width="230" height="130" as="geometry"/>
+                </mxCell>
+                <mxCell id="p5c10" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=10;labelBackgroundColor=#ffffff;endArrow=classic;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="p5c2" target="p5c9">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="p5c11" value="&lt;b&gt;backup.scheduler&lt;/b&gt;&lt;br&gt;la 60 s verifică ora&lt;br&gt;un backup pe zi, la ora configurată" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#9673a6;fontSize=10;" vertex="1" parent="1">
+                    <mxGeometry x="1020" y="170" width="230" height="130" as="geometry"/>
+                </mxCell>
+                <mxCell id="p5c12" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=10;labelBackgroundColor=#ffffff;endArrow=classic;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="p5c2" target="p5c11">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="p5c13" value="backup.run() — pașii unui backup" style="swimlane;whiteSpace=wrap;html=1;startSize=28;fillColor=#e1d5e7;strokeColor=#9673a6;swimlaneFillColor=#faf5fc;fontSize=11;" vertex="1" parent="1">
+                    <mxGeometry x="25" y="360" width="1240" height="150" as="geometry"/>
+                </mxCell>
+                <mxCell id="p5c14" value="&lt;b&gt;1. Copiere, cu indexul blocat&lt;/b&gt;&lt;br&gt;secret.key, fișierele .json,&lt;br&gt;queries.jsonl, docs/, db/" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#9673a6;fontSize=10;" vertex="1" parent="p5c13">
+                    <mxGeometry x="15" y="40" width="230" height="95" as="geometry"/>
+                </mxCell>
+                <mxCell id="p5c15" value="&lt;b&gt;2. Arhivare&lt;/b&gt;&lt;br&gt;tar.gz într-un director temporar&lt;br&gt;de pe același disc" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#9673a6;fontSize=10;" vertex="1" parent="p5c13">
+                    <mxGeometry x="260" y="40" width="230" height="95" as="geometry"/>
+                </mxCell>
+                <mxCell id="p5c16" value="&lt;b&gt;3. Criptare&lt;/b&gt;&lt;br&gt;AES-256-GCM, bucăți de 4 MB&lt;br&gt;cheie scrypt din fraza-parolă" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#9673a6;fontSize=10;" vertex="1" parent="p5c13">
+                    <mxGeometry x="505" y="40" width="230" height="95" as="geometry"/>
+                </mxCell>
+                <mxCell id="p5c17" value="&lt;b&gt;4. Încărcare în S3&lt;/b&gt;&lt;br&gt;rag-backup-DATA-ORA.tar.gz.enc" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#9673a6;fontSize=10;" vertex="1" parent="p5c13">
+                    <mxGeometry x="750" y="40" width="230" height="95" as="geometry"/>
+                </mxCell>
+                <mxCell id="p5c18" value="&lt;b&gt;5. Retenție&lt;/b&gt;&lt;br&gt;rămân ultimele „keep” copii&lt;br&gt;(0 = nu șterge nimic)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#9673a6;fontSize=10;" vertex="1" parent="p5c13">
+                    <mxGeometry x="995" y="40" width="230" height="95" as="geometry"/>
+                </mxCell>
+                <mxCell id="p5c19" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=10;labelBackgroundColor=#ffffff;endArrow=classic;" edge="1" parent="1" source="p5c14" target="p5c15">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="p5c20" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=10;labelBackgroundColor=#ffffff;endArrow=classic;" edge="1" parent="1" source="p5c15" target="p5c16">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="p5c21" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=10;labelBackgroundColor=#ffffff;endArrow=classic;" edge="1" parent="1" source="p5c16" target="p5c17">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="p5c22" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=10;labelBackgroundColor=#ffffff;endArrow=classic;" edge="1" parent="1" source="p5c17" target="p5c18">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="p5c23" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;fontSize=10;labelBackgroundColor=#ffffff;endArrow=classic;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.895;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="p5c11" target="p5c13">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="p5c24" value="&lt;b&gt;Restaurare: python restore.py (cu serverul oprit)&lt;/b&gt;&lt;br&gt;descarcă → decriptează → extrage → înlocuiește directorul de date&lt;br&gt;vechiul director e păstrat ca «…inainte-de-restaurare»; sursele externe se resincronizează" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=10;" vertex="1" parent="1">
+                    <mxGeometry x="40" y="550" width="560" height="90" as="geometry"/>
+                </mxCell>
+                <mxCell id="p5c25" value="&lt;b&gt;Admin → Monitorizare&lt;/b&gt;&lt;br&gt;resurse (GPU, CPU, RAM, disc) · latențe p50 / p95 pe endpoint, măsurate de middleware&lt;br&gt;latența chatului din queries.jsonl · erori recente · starea surselor și a indexării" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=10;" vertex="1" parent="1">
+                    <mxGeometry x="640" y="550" width="625" height="90" as="geometry"/>
+                </mxCell>
+            </root>
+        </mxGraphModel>
+    </diagram>
+</mxfile>

@@ -55,8 +55,8 @@ def role_for(group_dns: list[str], p: Policy | None = None) -> str | None:
 def allowed_sources(identity: dict | None, all_sources: list[str], p: Policy | None = None) -> set[str]:
     """Documentele folosite în răspunsuri pentru această identitate:
     - biblioteca: versiunea activă, aprobată, valabilă azi, dintr-un spațiu unde e cititor (și pentru administratori);
-    - surse externe: dacă e cititor în spațiul sursei;
-    - fișiere încărcate manual (rămase de dinainte de bibliotecă): ACL-ul vechi pe grupe."""
+    - surse externe: dacă e cititor în spațiul sursei și trece de restricția pe grupe a documentului (dacă are);
+    - fișiere încărcate manual (rămase de dinainte de bibliotecă): restricția pe grupe a documentului."""
     import library, storage
     p = p or load()
     admin = bool(identity) and identity.get("role") == "admin"
@@ -71,13 +71,10 @@ def allowed_sources(identity: dict | None, all_sources: list[str], p: Policy | N
                 out.add(src)
             continue
         ref = storage.parse_id(src)
-        if ref:
-            sid = spaces_of.get(ref[0], "general")
-            if admin or sid in readable or library.space(sid) is None:
-                out.add(src)
-            continue
         acl = p.documents.get(src) or []
-        if admin or not acl or any(_norm(g.dn) in mine for g in acl):
+        in_acl = not acl or any(_norm(g.dn) in mine for g in acl)
+        in_space = not ref or spaces_of.get(ref[0], "general") in readable     # spațiu inexistent -> doar administratorii
+        if admin or (in_acl and in_space):
             out.add(src)
     return out
 

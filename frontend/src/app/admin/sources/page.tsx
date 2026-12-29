@@ -95,6 +95,7 @@ function SourceRow({ s, onAction, onEdit }: { s: S3Source; onAction: (s: S3Sourc
         {!s.enabled ? <Badge>Dezactivată</Badge>
           : syncing ? <span className="flex items-center gap-1.5 text-[12.5px] text-fg-2"><Loader2 className="size-3.5 animate-spin" /> <span className="truncate">{st?.progress || "Sincronizare"}</span></span>
           : st?.state === "error" ? <span title={st.last_error ?? ""}><Badge tone="err">Eroare</Badge> <span className="ml-1 truncate text-[12px] text-err">{st.last_error}</span></span>
+          : st?.warning ? <span title={st.warning}><Badge tone="warn">Parțial</Badge> <span className="ml-1 text-[12px] text-fg-2">{st.warning}</span></span>
           : st?.last_sync ? <Badge tone="ok">Sincronizată</Badge> : <Badge>În așteptare</Badge>}
       </td>
       <td className="num text-fg-2">{st?.objects ?? 0}</td>
@@ -178,7 +179,7 @@ function SourceDialog({ initial, onClose, onSaved }: { initial: S3Source; onClos
                 <Input value={s.endpoint_url} onChange={(e) => set("endpoint_url", e.target.value)} placeholder={s.provider === "aws" ? "(implicit AWS)" : ""} className="font-mono text-[13px]" />
               </Field>
               <Field label="Bucket"><Input value={s.bucket} onChange={(e) => set("bucket", e.target.value)} className="font-mono text-[13px]" placeholder="documente-banca" /></Field>
-              <Field label="Prefix (opțional)" hint="Doar fișierele din acest „director”, ex. intern/tarife/">
+              <Field label="Prefix (opțional)" hint="Fișierele din acest „director” și din toate subfolderele lui, ex. intern/tarife/">
                 <Input value={s.prefix} onChange={(e) => set("prefix", e.target.value)} className="font-mono text-[13px]" placeholder="(tot bucket-ul)" />
               </Field>
               <Field label="Access key"><Input value={s.access_key} autoComplete="off" onChange={(e) => set("access_key", e.target.value)} className="font-mono text-[13px]" /></Field>
@@ -188,21 +189,21 @@ function SourceDialog({ initial, onClose, onSaved }: { initial: S3Source; onClos
             {s.type === "smb" && <>
               <Field label="Server" hint="ex. fileserver.companie.local sau 10.0.0.15"><Input value={s.server} onChange={(e) => set("server", e.target.value)} className="font-mono text-[13px]" /></Field>
               <Field label="Share" hint="numele share-ului, ex. Documente"><Input value={s.share} onChange={(e) => set("share", e.target.value)} className="font-mono text-[13px]" /></Field>
-              <Field label="Subfolder (opțional)" hint="ex. Proceduri\\Retail"><Input value={s.path} onChange={(e) => set("path", e.target.value)} className="font-mono text-[13px]" placeholder="(tot share-ul)" /></Field>
+              <Field label="Subfolder (opțional)" hint="ex. Proceduri\\Retail; se parcurg și toate subfolderele lui"><Input value={s.path} onChange={(e) => set("path", e.target.value)} className="font-mono text-[13px]" placeholder="(tot share-ul)" /></Field>
               <Field label="Utilizator" hint="cont de serviciu, doar citire"><Input value={s.username} autoComplete="off" onChange={(e) => set("username", e.target.value)} className="font-mono text-[13px]" placeholder="svc-rag" /></Field>
               <Field label="Domeniu (opțional)"><Input value={s.domain} onChange={(e) => set("domain", e.target.value)} className="font-mono text-[13px]" placeholder="COMPANIE" /></Field>
               <SecretField s={s} label="Parolă" set={set} />
               <Field label="Port" hint="implicit 445"><Input type="number" value={s.port} onChange={(e) => set("port", +e.target.value)} /></Field>
             </>}
             {s.type === "folder" && <div className="md:col-span-2">
-              <Field label="Cale folder" hint="Locală (D:\\Documente) sau UNC (\\\\server\\share\\folder). Se folosesc drepturile contului care rulează serverul.">
+              <Field label="Cale folder" hint="Locală (D:\\Documente) sau UNC (\\\\server\\share\\folder), cu toate subfolderele. Se folosesc drepturile contului care rulează serverul.">
                 <Input value={s.path} onChange={(e) => set("path", e.target.value)} className="font-mono text-[13px]" placeholder="\\\\fileserver\\Documente\\Proceduri" />
               </Field>
             </div>}
             {s.type === "sharepoint" && <>
               <Field label="Adresa site-ului" hint="ex. https://companie.sharepoint.com/sites/Proceduri"><Input value={s.site_url} onChange={(e) => set("site_url", e.target.value)} className="font-mono text-[13px]" /></Field>
               <Field label="Bibliotecă (opțional)" hint="gol = biblioteca implicită „Documente”"><Input value={s.library} onChange={(e) => set("library", e.target.value)} placeholder="Documente" /></Field>
-              <Field label="Folder (opțional)" hint="ex. Tarife/2027"><Input value={s.path} onChange={(e) => set("path", e.target.value)} className="font-mono text-[13px]" placeholder="(toată biblioteca)" /></Field>
+              <Field label="Folder (opțional)" hint="ex. Tarife/2027; se parcurg și toate subfolderele lui"><Input value={s.path} onChange={(e) => set("path", e.target.value)} className="font-mono text-[13px]" placeholder="(toată biblioteca)" /></Field>
               <Field label="Tenant ID" hint="Azure AD → Overview"><Input value={s.tenant_id} onChange={(e) => set("tenant_id", e.target.value)} className="font-mono text-[13px]" /></Field>
               <Field label="Client ID (aplicație)"><Input value={s.client_id} onChange={(e) => set("client_id", e.target.value)} className="font-mono text-[13px]" /></Field>
               <SecretField s={s} label="Client secret" set={set} />

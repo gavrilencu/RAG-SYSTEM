@@ -1,0 +1,389 @@
+KNOWLEDGE ASSISTANT — LOGICA APLICAȚIEI ȘI STACK-UL TEHNOLOGIC
+================================================================
+
+Diagrama care însoțește acest text: docs/arhitectura.drawio (5 pagini, cu aceeași
+numerotare ca secțiunile 3–7 de mai jos). Se deschide cu draw.io Desktop, cu
+app.diagrams.net sau cu extensia „Draw.io Integration” din VS Code.
+
+
+1. CE ESTE APLICAȚIA
+--------------------
+
+Un asistent care răspunde la întrebări pe baza documentelor interne (RAG —
+Retrieval-Augmented Generation). Utilizatorul pune o întrebare în limbaj natural,
+aplicația caută fragmentele relevante din documentele indexate, le dă unui model
+de limbaj și afișează răspunsul cu citări către sursă.
+
+Totul rulează local: modelele sunt servite de Ollama pe serverul propriu, iar
+documentele și întrebările nu părăsesc rețeaua. Internetul e necesar doar la
+instalare, pentru descărcarea modelelor.
+
+Aplicația are două părți vizibile:
+  - asistentul (pagina principală): chat cu răspuns în flux, citări clicabile,
+    vizualizator de documente cu marcaj galben pe fragmentul folosit;
+  - consola de administrare (/admin): modele, documente, surse de date,
+    utilizatori și acces, setări RAG, monitorizare, backup.
+
+
+2. STACK-UL TEHNOLOGIC
+----------------------
+
+Frontend
+  Next.js 16.5 (App Router)      aplicația web, build „standalone” în Docker
+  React 19.3, TypeScript 5       interfața; paginile sunt componente client
+  Tailwind CSS 4.3               stilizare
+  react-markdown + remark-gfm    afișarea răspunsului (fără HTML brut)
+  react-pdf (pdf.js)             randarea paginilor PDF în vizualizator
+  three.js                       animația 3D de pe ecranul de pornire
+  lucide-react                   iconițe
+
+Backend
+  Python 3.12                    limbajul (f-string-urile imbricate cer 3.12+)
+  FastAPI + uvicorn              API REST și răspunsuri în flux (NDJSON)
+  Pydantic                       validarea setărilor și a configurărilor
+  ChromaDB (PersistentClient)    baza vectorială, index HNSW cu distanță cosinus
+  ollama (client Python)         apelurile către modelele de chat și embedding
+  BM25 propriu (retrieval.py)    căutare lexicală în memorie, fără bibliotecă externă
+
+Modele
+  Ollama                         serverul de modele (port 11434)
+  qwen3.5:4b                     modelul de chat implicit (se schimbă din Admin)
+  bge-m3                         modelul de embedding implicit, multilingv
+  BAAI/bge-reranker-v2-m3        cross-encoder pentru reordonare, prin transformers
+                                 + PyTorch CUDA, fp16, aproximativ 1 GB VRAM
+  EasyOCR (română + engleză)     OCR pentru paginile PDF scanate
+
+Extragerea documentelor
+  pdfplumber                     PDF structurat: tabele, coloane, coordonate
+  pypdf                          rezervă: text simplu când pdfplumber eșuează
+  pypdfium2                      randarea paginii la 300 DPI pentru OCR
+  python-docx                    Word (.docx)
+  openpyxl                       Excel (.xlsx)
+
+Surse externe și integrare
+  boto3                          S3 și servere compatibile (MinIO, Ceph, Wasabi…)
+  smbprotocol                    foldere de rețea Windows / Samba
+  requests + Microsoft Graph     SharePoint Online / OneDrive
+  ldap3                          LDAP / Active Directory
+  pyspnego[kerberos]             login automat cu contul Windows (SPNEGO)
+
+Securitate și operare
+  cryptography                   Fernet pentru secretele din configurări;
+                                 AES-256-GCM + scrypt pentru backup
+  hashlib / hmac (biblioteca     PBKDF2-SHA256 pentru parola de admin;
+  standard)                      HMAC-SHA256 pentru semnarea tokenului
+  psutil, nvidia-ml-py           măsurarea CPU, RAM, disc și GPU
+
+Infrastructură
+  Docker Compose                 serviciile: ollama, ollama-pull, backend,
+                                 frontend, caddy
+  Caddy 2                        reverse proxy HTTPS, redirecționare HTTP→HTTPS,
+                                 antete de securitate
+  NVIDIA Container Toolkit       accesul containerelor la GPU
+  Imagini de bază                python:3.12-slim, node:22-alpine, caddy:2-alpine,
+                                 ollama/ollama
+  Fără Docker                    start.bat (Windows) și start.command (macOS)
+
+
+3. ARHITECTURA GENERALĂ (pagina 1 din diagramă)
+------------------------------------------------
+
+Browserul vorbește doar cu Caddy, pe HTTPS. Caddy trimite cererile /api/* către
+backend și restul către frontend. Frontend-ul servește paginile; logica lor
+rulează în browser și apelează API-ul direct, tot prin Caddy. Backend-ul și
+Ollama nu sunt expuse în afara rețelei Docker.
+
+Modulele backend-ului (directorul backend/):
+
+  main.py        toate rutele API, fluxul NDJSON, middleware-ul care măsoară
+                 latența fiecărei cereri
+  engine.py      motorul RAG: coada de indexare, căutarea, construirea
+                 promptului, generarea, jurnalul de interogări, gestionarea
+                 modelelor Ollama
+  retrieval.py   BM25, fuziunea RRF, rescrierea întrebărilor de continuare,
+                 adnotarea perioadelor de valabilitate, întrebările sugerate,
+                 reordonarea cu LLM
+  extract.py     extragerea structurată din PDF, Word și Excel
+  ocr.py         OCR pe paginile scanate
+  rerank.py      reranker-ul cross-encoder de pe GPU
+  storage.py     sursele externe (S3, SMB, folder, SharePoint) și sincronizarea
+  auth.py        parola de admin, tokenul, verificările de rol pe rute
+  access.py      politica de acces: roluri pe grupe, restricții pe document,
+                 registrul utilizatorilor, limitarea încercărilor de login
+  directory.py   LDAP / Active Directory: autentificare, căutare utilizatori
+                 și grupe
+  sso.py         validarea tichetului Kerberos
+  backup.py      backup criptat în S3; restore.py îl restaurează
+  monitor.py     eșantionarea resurselor, latențe, erori recente
+  config.py      setările aplicației (settings.json) și căile de date
+  eval.py        evaluare automată pe întrebări cu răspuns cunoscut
+                 (eval_questions.json)
+
+Frontend-ul (frontend/src/):
+
+  app/page.tsx                   asistentul (components/chat/ChatApp.tsx)
+  app/login/page.tsx             autentificare cu parolă sau automat (Kerberos)
+  app/admin/*                    dashboard, models, documents, sources, access,
+                                 settings, monitoring, backup
+  components/viewer/             vizualizatorul de surse cu marcaj galben
+  lib/api.ts                     clientul API, tokenul, citirea fluxului NDJSON
+
+Datele persistente stau în directorul de date (data/, respectiv volumul rag-data
+în Docker):
+
+  docs/            documentele încărcate manual
+  s3/<id-sursă>/   cache-ul local al surselor externe + .manifest.json
+  db/              ChromaDB (vectori, text, metadate)
+  settings.json    setările RAG și hash-ul parolei de admin
+  access.json      politica de acces
+  users.json       utilizatorii care s-au autentificat, cu grupele lor
+  ldap.json        configurarea LDAP (parola contului de serviciu, criptată)
+  storage.json     sursele externe (secretele, criptate)
+  backup.json      configurarea backup-ului (secretele, criptate)
+  queries.jsonl    jurnalul interogărilor
+  secret.key       cheia serverului: semnează tokenurile și criptează secretele
+
+Alte două volume: rag-models (reranker-ul și modelele OCR) și ollama (modelele LLM).
+
+
+4. FLUXUL UNEI ÎNTREBĂRI (pagina 2)
+------------------------------------
+
+ 1. Browserul trimite POST /api/chat cu întrebarea și istoricul conversației.
+    Istoricul e ținut în browser (localStorage), nu pe server.
+
+ 2. Backend-ul stabilește identitatea din token. În modul „public” întrebarea e
+    acceptată și fără autentificare; în modul „ldap” lipsa tokenului dă 401.
+
+ 3. Se calculează setul documentelor pe care identitatea are voie să le vadă
+    (vezi secțiunea 6).
+
+ 4. Dacă există istoric și opțiunea e activă, modelul de chat rescrie întrebarea
+    de continuare într-una completă („Și pentru Premium?” → întrebarea întreagă).
+    Varianta rescrisă se folosește doar la căutare; modelul primește întrebarea
+    originală.
+
+ 5. Căutarea hibridă:
+      a) întrebarea e transformată în vector cu modelul de embedding;
+      b) ChromaDB întoarce primele 30 de fragmente după similaritate cosinus,
+         filtrate pe documentele permise;
+      c) indexul BM25 întoarce primele 30 după termeni exacți — cuvintele sunt
+         trecute în litere mici, fără diacritice, tăiate la 6 litere, iar
+         numerele rămân întregi;
+      d) cele două clasamente sunt combinate prin Reciprocal Rank Fusion;
+      e) rămân fragmentele cu scor peste min_score sau aflate în primele 5
+         lexicale; dacă nu trece niciunul, se păstrează primele 2;
+      f) reordonare, după rerank_mode:
+           gpu  cross-encoder-ul notează primele 20 de fragmente împreună cu
+                întrebarea; scorul afișat devine cel al reranker-ului;
+           llm  modelul de chat alege și ordonează fragmentele (experimental);
+           off  fără reordonare.
+         La final rămân primele top_k fragmente (implicit 5).
+
+ 6. Primul eveniment trimis browserului este „meta”: sursele găsite, modelul,
+    timpul de căutare și, dacă e cazul, întrebarea rescrisă.
+
+ 7. Se construiește promptul:
+      - mesajul de sistem: promptul configurat de administrator, plus data de azi
+        și regulile privind perioadele de valabilitate;
+      - ultimele history_turns schimburi din conversație;
+      - mesajul utilizatorului: „Context” cu fragmentele numerotate [1], [2]…
+        (numele documentului, pagina, textul), urmat de întrebare.
+    Dacă opțiunea e activă, în textul fragmentelor expresiile de tip „până la
+    DATA” și „din DATA” primesc eticheta [ÎN VIGOARE ACUM], [EXPIRAT] sau
+    [VIITOR], calculată față de data curentă.
+
+ 8. Modelul de chat generează răspunsul în flux. Fiecare bucată ajunge în browser
+    ca eveniment „token” (sau „thinking”, când modul de raționare e activ și
+    modelul îl suportă). Modelul și modul de raționare sunt stabilite doar de
+    administrator.
+
+ 9. La sfârșit vine evenimentul „done” cu timpii (primul token, total, tokeni pe
+    secundă), iar interogarea se scrie în queries.jsonl.
+
+10. Dacă opțiunea e activă, după răspuns modelul propune 3 întrebări de
+    continuare al căror răspuns se află în fragmentele găsite. Ele sosesc ca
+    eveniment „suggestions”, fără să întârzie răspunsul.
+
+11. Citările [n] din răspuns se pot apăsa. Vizualizatorul cere fișierul de la
+    /api/files/{nume}; serverul verifică din nou accesul și răspunde 404 pentru
+    un document nepermis. PDF-ul e afișat cu marcaj galben pe coordonatele
+    fragmentului; pentru Word și Excel se afișează textul extras.
+
+Formatul fluxului: NDJSON — câte un obiect JSON pe linie, cu câmpul „type”:
+meta, thinking, token, done, suggestions, error.
+
+
+5. INDEXAREA DOCUMENTELOR (pagina 3)
+-------------------------------------
+
+Un document ajunge în coada de indexare pe trei căi:
+  - încărcare manuală din Admin → Documente (fișierul se scrie în data/docs/);
+  - sincronizarea unei surse externe;
+  - la pornirea serverului, când toate documentele sunt verificate, sau la o
+    reindexare cerută de administrator.
+
+Coada e procesată de un singur fir de execuție, document cu document. Starea
+fiecărui document e vizibilă în Admin: queued → indexing → ready sau error.
+
+Pașii pentru un document:
+
+ 1. Se calculează hash-ul MD5 al fișierului. Dacă hash-ul și versiunea de
+    indexare (INDEX_VERSION) sunt neschimbate și nu s-a cerut forțarea,
+    documentul e sărit.
+
+ 2. Extragerea, după tipul fișierului:
+      PDF    tabelele devin rânduri explicite de forma „Secțiune › Serviciu |
+             Coloană: valoare”; celulele unite sunt completate; tabelele
+             continuate pe pagina următoare moștenesc antetul; textul e citit
+             coloană cu coloană; anteturile și subsolurile repetate sunt
+             eliminate; fiecare fragment păstrează coordonatele pe pagină.
+             Paginile fără text, dar cu imagini, trec prin OCR. Dacă extragerea
+             structurată eșuează, se folosește textul simplu din pypdf.
+      Word   titlurile devin contextul fragmentelor de sub ele; tabelele devin
+             rânduri explicite.
+      Excel  fiecare foaie vizibilă e un tabel; celulele unite sunt completate;
+             procentele, sumele și datele apar formatate ca în Excel; din formule
+             se citesc valorile calculate.
+      TXT, MD, CSV, JSON, HTML
+             text simplu (din HTML se scot tagurile), împărțit pe paragrafe.
+    Mărimea fragmentelor e dată de chunk_size (implicit 900 de caractere) și
+    chunk_overlap (implicit 150). Sub-rândurile aceluiași serviciu dintr-un tabel
+    rămân în același fragment.
+
+ 3. Fragmentele vechi ale documentului se șterg din colecție.
+
+ 4. Fragmentele noi se adaugă în loturi de 32. La embedding, textul fiecărui
+    fragment e precedat de titlul documentului, ca numele fișierului să ajute la
+    găsire. În ChromaDB se salvează vectorul, textul și metadatele: sursa,
+    pagina, hash-ul, versiunea, tipul (text sau tabel), coordonatele,
+    dimensiunile paginii și dacă textul provine din OCR.
+
+ 5. Indexul BM25 e marcat ca depășit și se reconstruiește la următoarea căutare.
+
+Schimbarea modelului de embedding sau a parametrilor de fragmentare schimbă
+numele colecției și pornește reindexarea completă.
+
+Sincronizarea surselor externe (storage.py):
+  - un planificator verifică la 30 de secunde ce surse au depășit intervalul lor
+    de sincronizare (sync_minutes, implicit 15);
+  - se listează fișierele din sursă și se păstrează cele cu extensie suportată,
+    sub limita de mărime, fără fișierele temporare Office (~$…);
+  - fiecare fișier e comparat cu manifestul local după versiune (ETag la S3,
+    data modificării + mărimea la folder și SMB, cTag la SharePoint);
+  - se descarcă doar fișierele noi sau modificate, în data/s3/<id-sursă>/, apoi
+    intră în coada de indexare;
+  - fișierele dispărute din sursă se șterg din cache și din index.
+Identificatorul unui document dintr-o sursă externă are forma
+src:<id-sursă>/<cale relativă>; cel al unui document încărcat manual e numele
+fișierului.
+
+
+6. AUTENTIFICARE ȘI ACCES (pagina 4)
+-------------------------------------
+
+Trei feluri de a intra:
+  - administratorul local („admin”): parolă verificată cu PBKDF2-SHA256.
+    Rămâne disponibil și când LDAP nu răspunde. Până la prima schimbare, parola
+    e cea din variabila RAG_ADMIN_PASSWORD (implicit „admin”);
+  - utilizator LDAP / Active Directory: contul de serviciu caută utilizatorul,
+    parola e verificată printr-un bind cu DN-ul lui, apoi i se citesc grupele
+    (inclusiv cele imbricate, în AD);
+  - login automat cu contul Windows: browserul trimite un tichet Kerberos,
+    serverul îl validează cu keytab-ul serviciului, iar grupele se citesc tot
+    din LDAP.
+
+Rolul rezultă din grupe: o grupă din lista administratorilor dă rolul „admin”;
+dacă lista utilizatorilor e goală sau conține o grupă a persoanei, rolul este
+„user”; altfel accesul e refuzat. După 5 încercări eșuate în 5 minute, perechea
+utilizator + adresă IP e blocată 5 minute.
+
+După autentificare, serverul emite un token: identitatea și data expirării
+(12 ore), semnate HMAC-SHA256 cu cheia serverului. Browserul îl păstrează în
+localStorage și îl trimite la fiecare cerere. Serverul nu ține sesiuni.
+
+La fiecare cerere, rolul e recalculat din grupele salvate la ultimul login și
+din politica curentă. O schimbare a politicii din Admin are deci efect imediat;
+o schimbare făcută în Active Directory se vede la următoarea autentificare.
+
+Rutele sunt de trei feluri:
+  - /api/admin/* cer rolul „admin”;
+  - /api/chat, /api/files și /api/config cer un utilizator în modul „ldap” și
+    acceptă anonimi în modul „public”;
+  - /api/health, /api/auth/session, /api/auth/login și /api/auth/sso nu cer
+    autentificare.
+
+Accesul pe document: un document fără restricții e vizibil tuturor celor care
+pot folosi asistentul. Un document restricționat la anumite grupe e vizibil doar
+membrilor lor și administratorilor. Filtrul se aplică în două locuri: la căutare
+(fragmentele documentelor nepermise nu ajung în context) și la descărcarea
+fișierului.
+
+
+7. PROCESE DE FUNDAL, MONITORIZARE ȘI BACKUP (pagina 5)
+--------------------------------------------------------
+
+La pornire, backend-ul lansează:
+  - încălzirea: încarcă în memorie modelul de embedding, modelul de chat și
+    reranker-ul, apoi verifică toate documentele;
+  - workerul de indexare;
+  - planificatorul de sincronizare a surselor externe;
+  - eșantionarea resurselor la fiecare 5 secunde (GPU, CPU, RAM, disc), cu
+    ultima oră păstrată în memorie;
+  - planificatorul de backup.
+
+Monitorizarea (Admin → Monitorizare) arată resursele, latențele p50 și p95 pe
+fiecare rută API, latența chatului calculată din jurnalul de interogări, erorile
+recente și starea surselor și a indexării.
+
+Backup-ul rulează o dată pe zi, la ora configurată, sau la cerere:
+  1. copiază datele cu indexul blocat la scriere: secret.key, fișierele de
+     configurare, jurnalul, docs/ și db/ (cache-ul surselor externe nu intră,
+     el se reface prin sincronizare);
+  2. le arhivează (tar.gz);
+  3. criptează arhiva cu AES-256-GCM, cu o cheie derivată prin scrypt din
+     fraza-parolă de backup;
+  4. o încarcă în bucket-ul S3;
+  5. șterge copiile mai vechi decât numărul păstrat.
+Restaurarea se face cu python restore.py, cu serverul oprit, și are nevoie de
+fraza-parolă; fără ea backup-ul nu poate fi citit.
+
+
+8. SETĂRILE CARE SCHIMBĂ COMPORTAMENTUL (Admin → Setări RAG)
+-------------------------------------------------------------
+
+  chat_model, embed_model    modelele folosite (qwen3.5:4b, bge-m3)
+  temperature                0.2
+  num_ctx                    fereastra de context: 4096 tokeni
+  max_tokens                 lungimea maximă a răspunsului: 1024
+  top_k                      câte fragmente primește modelul: 5
+  min_score                  pragul de relevanță: 0.25
+  chunk_size, chunk_overlap  fragmentarea: 900 / 150 caractere
+  history_turns              câte schimburi din conversație se trimit: 3
+  hybrid_search              vectori + BM25: activ
+  rerank_mode                gpu | llm | off: gpu
+  rewrite_followups          rescrierea întrebărilor de continuare: activ
+  date_awareness             etichetele de valabilitate: activ
+  suggest_followups          întrebările sugerate: activ
+  ocr_enabled                OCR pentru pagini scanate: activ
+  think                      modul de raționare al modelului: oprit
+  system_prompt              instrucțiunile modelului
+
+Setările se aplică imediat. Schimbarea modelului de chat sau a ferestrei de
+context reîncarcă modelul; schimbarea modelului de embedding sau a fragmentării
+reindexează toate documentele.
+
+
+9. CUM SE PORNEȘTE
+------------------
+
+  Server (recomandat)   docker compose up -d --build
+                        aplicația răspunde la https://<RAG_HOSTNAME>/
+  Windows, local        start.bat
+  macOS, local          start.command
+  Manual                backend:  cd backend && python main.py        (port 8000)
+                        frontend: cd frontend && npm run build && npx next start -p 3000
+
+Variabile de mediu importante: RAG_ADMIN_PASSWORD, RAG_HOSTNAME, TLS,
+CHAT_MODEL, EMBED_MODEL, TORCH_INDEX, RAG_SSO_ENABLED, RAG_SSO_REALM,
+RAG_DATA_DIR, NEXT_PUBLIC_API_URL. Detalii în README.md.

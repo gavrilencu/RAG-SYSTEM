@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import base64, hashlib, json, os, re, secrets, shutil, stat, threading, time
 from pathlib import Path, PurePosixPath
+from urllib.parse import quote
 
 from cryptography.fernet import Fernet, InvalidToken
 from pydantic import BaseModel, Field
@@ -19,7 +20,7 @@ import config
 
 STORAGE_FILE = config.DATA / "storage.json"
 CACHE = config.DATA / "s3"
-SUPPORTED = {".pdf", ".docx", ".xlsx", ".txt", ".md", ".csv", ".json", ".html"}
+SUPPORTED = {".pdf", ".docx", ".xlsx", ".txt", ".md", ".csv", ".json", ".html", ".rtf"}
 
 
 class Source(BaseModel):
@@ -123,10 +124,18 @@ def parse_id(did: str) -> tuple[str, str] | None:
     return None
 
 
+def _long(p: Path) -> Path:
+    """Windows: căile peste 260 de caractere (foldere adânc imbricate) merg doar cu prefixul \\\\?\\."""
+    s = os.path.abspath(p)
+    if os.name != "nt" or s.startswith("\\\\?\\"):
+        return Path(p)
+    return Path("\\\\?\\UNC\\" + s[2:] if s.startswith("\\\\") else "\\\\?\\" + s)
+
+
 def local_path(sid: str, key: str) -> Path:
     """Cale relativă din sursă -> cale în cache, fără ieșire din director (.., căi absolute, litere de disc)."""
     parts = [re.sub(r'[<>:"|?*\x00-\x1f]', "_", p) for p in PurePosixPath(key.replace("\\", "/")).parts if p not in ("", ".", "..", "/")]
-    root = (CACHE / sid).resolve()
+    root = _long((CACHE / sid).resolve())
     p = root.joinpath(*parts).resolve() if parts else root / "_"
     if root not in p.parents:
         raise ValueError("Cale invalidă")
@@ -153,14 +162,19 @@ def source_types() -> dict[str, str]:
     return {s.id: s.type for s in load()}
 
 
+_man_lock = threading.Lock()          # manifestul se salvează și în timpul sincronizării, cât alții îl citesc
+
+
 def _manifest(sid: str) -> dict:
     f = CACHE / sid / ".manifest.json"
-    return json.loads(f.read_text("utf-8")) if f.exists() else {}
+    with _man_lock:
+        return json.loads(f.read_text("utf-8")) if f.exists() else {}
 
 
 def _save_manifest(sid: str, man: dict):
-    (CACHE / sid).mkdir(parents=True, exist_ok=True)
-    (CACHE / sid / ".manifest.json").write_text(json.dumps(man, ensure_ascii=False), "utf-8")
+    with _man_lock:
+        (CACHE / sid).mkdir(parents=True, exist_ok=True)
+        (CACHE / sid / ".manifest.json").write_text(json.dumps(man, ensure_ascii=False), "utf-8")
 
 
 _state: dict[str, dict] = {}
@@ -186,6 +200,8 @@ def _wanted(key: str, size: int, s: Source) -> bool:
 
 # =====================================================================
 #  Furnizori: iter_objects(s) -> [{"key","version","size","ref"}], fetch(s, obj, dest)
+#  Toți parcurg recursiv subfolderele. Un subfolder care nu poate fi citit se notează în `skipped` și se trece
+#  mai departe (documentele lui deja indexate se păstrează); dacă folderul-rădăcină nu poate fi citit -> eroare.
 # =====================================================================
 
 # ---------- S3 ----------
@@ -204,6 +220,7 @@ def _s3_client(s: Source):
 class S3Provider:
     def __init__(self, s: Source):
         self.s, self.cli = s, _s3_client(s)
+        self.skipped: list[str] = []
 
     def check(self) -> str:
         self.cli.head_bucket(Bucket=self.s.bucket)
@@ -225,21 +242,28 @@ class FolderProvider:
     def __init__(self, s: Source):
         if not s.path:
             raise StorageError("Calea folderului este obligatorie")
-        self.s, self.root = s, Path(s.path)
+        self.s, self.root = s, _long(Path(s.path))
+        self.skipped: list[str] = []
 
     def check(self) -> str:
         if not self.root.is_dir():
-            raise StorageError(f"Folderul nu există sau nu este accesibil contului care rulează serverul: {self.root}")
-        return str(self.root)
+            raise StorageError(f"Folderul nu există sau nu este accesibil contului care rulează serverul: {self.s.path}")
+        return self.s.path
 
     def iter_objects(self):
-        for dirpath, dirs, files in os.walk(self.root):
+        self.check()
+        def unreadable(e: OSError):
+            if Path(e.filename) == self.root:
+                raise e
+            self.skipped.append(Path(e.filename).relative_to(self.root).as_posix())
+        for dirpath, dirs, files in os.walk(self.root, onerror=unreadable):
             dirs[:] = [d for d in dirs if not d.startswith(".")]
             for f in files:
                 p = Path(dirpath) / f
                 try:
                     st = p.stat()
                 except OSError:
+                    self.skipped.append(p.relative_to(self.root).as_posix())
                     continue
                 key = p.relative_to(self.root).as_posix()
                 yield {"key": key, "version": f"{int(st.st_mtime)}-{st.st_size}", "size": st.st_size, "ref": str(p)}
@@ -255,6 +279,7 @@ class SmbProvider:
         if not (s.server and s.share):
             raise StorageError("Serverul și share-ul sunt obligatorii")
         self.s, self.smb = s, smbclient
+        self.skipped: list[str] = []
         self.cache: dict = {}            # conexiune proprie: o eroare anterioară nu „otrăvește” sesiunile următoare
         user = f"{s.domain}\\{s.username}" if s.domain and s.username and "\\" not in s.username and "@" not in s.username else s.username
         smbclient.register_session(s.server, username=user or None, password=s.secret_key or None, port=s.port,
@@ -269,7 +294,14 @@ class SmbProvider:
         return self.root
 
     def iter_objects(self, rel: str = ""):
-        for e in self.smb.scandir(self._unc(rel), port=self.s.port, connection_cache=self.cache):
+        try:
+            entries = list(self.smb.scandir(self._unc(rel), port=self.s.port, connection_cache=self.cache))
+        except Exception:
+            if not rel:
+                raise
+            self.skipped.append(rel)
+            return
+        for e in entries:
             key = f"{rel}/{e.name}" if rel else e.name
             if e.is_dir():
                 if not e.name.startswith("."):
@@ -297,6 +329,13 @@ class SharePointProvider:
         if not (s.tenant_id and s.client_id and s.secret_key and s.site_url):
             raise StorageError("Tenant ID, Client ID, Client secret și adresa site-ului sunt obligatorii")
         self.s, self.http = s, requests.Session()
+        self.skipped: list[str] = []
+        self.drive = None
+        self._login()
+
+    def _login(self):
+        s = self.s
+        self.http.headers.pop("Authorization", None)
         r = self.http.post(f"{s.login_base.rstrip('/')}/{s.tenant_id}/oauth2/v2.0/token", timeout=15, data={
             "grant_type": "client_credentials", "client_id": s.client_id, "client_secret": s.secret_key,
             "scope": "https://graph.microsoft.com/.default"})
@@ -304,12 +343,19 @@ class SharePointProvider:
             err = r.json().get("error_description", r.text) if "json" in r.headers.get("content-type", "") else r.text
             raise StorageError(f"Autentificare Azure AD eșuată: {str(err).splitlines()[0][:200]}")
         self.http.headers["Authorization"] = f"Bearer {r.json()['access_token']}"
-        self.drive = None
 
     def _get(self, url: str, **kw):
         if not url.startswith("http"):
             url = self.s.graph_base.rstrip("/") + url
-        r = self.http.get(url, timeout=30, **kw)
+        for attempt in range(6):
+            r = self.http.get(url, timeout=30, **kw)
+            if r.status_code == 401 and attempt == 0:          # tokenul ține ~1 h; o bibliotecă mare durează mai mult
+                self._login()
+            elif r.status_code in (429, 503) and attempt < 5:  # Graph limitează cererile dese (multe foldere)
+                wait = r.headers.get("Retry-After", "")
+                time.sleep(min(int(wait) if wait.isdigit() else 2 ** attempt, 60))
+            else:
+                break
         if r.status_code == 403:
             raise StorageError("Acces refuzat de Microsoft Graph. Aplicația are nevoie de permisiunea Sites.Read.All (sau Sites.Selected) cu acordul administratorului.")
         if r.status_code == 404:
@@ -335,11 +381,12 @@ class SharePointProvider:
         return self.drive
 
     def check(self) -> str:
+        self.drive = None
         self._drive()
         return f"{self.s.site_url} › {self.s.library or 'biblioteca implicită'}"
 
     def _children(self, rel: str):
-        base = f"/drives/{self._drive()}/root" + (f":/{rel.strip('/')}:" if rel.strip("/") else "")
+        base = f"/drives/{self._drive()}/root" + (f":/{quote(rel.strip('/'))}:" if rel.strip("/") else "")
         url = f"{base}/children?$top=200&$select=id,name,size,eTag,cTag,file,folder,lastModifiedDateTime"
         while url:
             data = self._get(url).json()
@@ -348,7 +395,14 @@ class SharePointProvider:
 
     def iter_objects(self, rel: str = ""):
         start = self.s.path.strip("/")
-        for it in self._children("/".join(x for x in (start, rel) if x)):
+        try:
+            items = list(self._children("/".join(x for x in (start, rel) if x)))
+        except Exception:
+            if not rel:
+                raise
+            self.skipped.append(rel)
+            return
+        for it in items:
             key = f"{rel}/{it['name']}" if rel else it["name"]
             if "folder" in it:
                 yield from self.iter_objects(key)
@@ -426,22 +480,29 @@ def test(s: Source) -> dict:
         return {"ok": False, "steps": [{"step": label, "ok": False, "detail": _friendly(e)}]}
     try:
         total = docs = 0
-        sample = []
+        sample, folders = [], set()
         for o in prov.iter_objects():
             total += 1
             if _wanted(o["key"], o["size"], s):
                 docs += 1
+                folders.add(PurePosixPath(o["key"]).parent)
                 if len(sample) < 3:
                     sample.append(PurePosixPath(o["key"]).name)
             if total >= 5000:
                 break
         steps.append({"step": "Listare fișiere", "ok": docs > 0,
-                      "detail": f"{docs} documente suportate din {total} fișiere" + (f" (ex. {', '.join(sample)})" if sample else " — verifică calea/prefixul")})
+                      "detail": f"{docs} documente suportate din {total} fișiere, în {len(folders)} foldere (cu tot cu subfoldere)" + (f" (ex. {', '.join(sample)})" if sample else " — verifică calea/prefixul")})
+        if prov.skipped:
+            steps.append({"step": "Subfoldere inaccesibile", "ok": False, "detail": _some(prov.skipped)})
     except Exception as e:
         steps.append({"step": "Listare fișiere", "ok": False, "detail": _friendly(e)})
     finally:
         _close(prov)
     return {"ok": all(x["ok"] for x in steps), "steps": steps}
+
+
+def _some(names: list[str]) -> str:
+    return f"{len(names)} (ex. {', '.join(names[:3])})"
 
 
 def _close(prov):
@@ -467,6 +528,8 @@ def sync(sid: str) -> dict:
     man = _manifest(sid)
     objs: dict = man.get("objects", {})
     added = updated = removed = skipped = 0
+    failed: list[str] = []
+    streak = 0                                   # descărcări eșuate la rând
     status = {}
     prov = None
     try:
@@ -482,20 +545,37 @@ def sync(sid: str) -> dict:
             if prev and prev.get("version") == o["version"] and prev.get("size") == o["size"] and dest.exists():
                 skipped += 1
                 continue
-            dest.parent.mkdir(parents=True, exist_ok=True)
             tmp = dest.with_name(dest.name + ".part")
-            prov.fetch(o, tmp)
-            tmp.replace(dest)
+            try:
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                prov.fetch(o, tmp)
+                tmp.replace(dest)
+            except Exception as e:               # un fișier cu probleme nu le oprește pe celelalte; se reia la sincronizarea următoare
+                print(f"[sursă] {s.name} / {key}: {e}")
+                failed.append(key)
+                streak += 1
+                if streak % 5 == 0:
+                    prov.check()                 # sursa a căzut de tot? -> eroare, nu mai încerc restul
+                continue
+            streak = 0
             objs[key] = {"version": o["version"], "size": o["size"]}
             engine.enqueue(doc_id(sid, key), force=True)
             added += prev is None
             updated += prev is not None
-        for key in [k for k in objs if k not in seen]:
+            if (added + updated) % 25 == 0:      # sursă mare: documentele aduse sunt folosite pe parcurs, iar o repornire nu reia totul
+                _save_manifest(sid, {"objects": objs, "status": man.get("status", {})})
+        unread = lambda k: any(k == f or k.startswith(f + "/") for f in prov.skipped)
+        for key in [k for k in objs if k not in seen and not unread(k)]:
             engine.delete_document(doc_id(sid, key))
             objs.pop(key, None)
             removed += 1
         status = {"state": "ok", "last_sync": int(time.time()), "duration_s": round(time.time() - t0, 1),
                   "added": added, "updated": updated, "removed": removed, "unchanged": skipped, "last_error": None}
+        warn = [f"{label}: {_some(names)}" for label, names in (("Fișiere nedescărcate", failed), ("Foldere/fișiere inaccesibile", prov.skipped)) if names]
+        status["warning"] = " · ".join(warn) or None
+        if warn:
+            import monitor
+            monitor.error("sincronizare", f"{s.name}: {status['warning']}")
     except Exception as e:
         status = {**man.get("status", {}), "state": "error", "last_error": _friendly(e), "last_attempt": int(time.time())}
         import monitor
@@ -512,7 +592,7 @@ def remove_source(sid: str):
     import engine
     for key in list(_manifest(sid).get("objects", {})):
         engine.delete_document(doc_id(sid, key))
-    shutil.rmtree(CACHE / sid, ignore_errors=True)
+    shutil.rmtree(_long(CACHE / sid), ignore_errors=True)
     save([s for s in load() if s.id != sid])
 
 

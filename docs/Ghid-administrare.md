@@ -165,7 +165,7 @@ La căutarea grupelor puteți introduce și DN-ul complet manual (`CN=Grupa,OU=G
 
 Reguli:
 - **Principiul celor 4 ochi**: nimeni nu își aprobă propriul document — excepție doar contul local *admin*, iar în jurnal apare „autoaprobat de administratorul local”.
-- **Versiuni**: *Versiune nouă* pe un document existent; la aprobare, versiunea veche devine „înlocuită” și iese din căutare, dar rămâne în istoric.
+- **Versiuni**: *Versiune nouă* pe un document existent; la aprobare, versiunea veche devine „înlocuită” și iese din căutare, dar rămâne în istoric. O versiune nouă cu „valabil de la” în viitor rămâne „programată”: cea actuală e folosită până la acea dată, apoi e înlocuită automat.
 - **Valabilitate**: după data „valabil până la” documentul nu mai este folosit deloc; prelungirea îl reactivează imediat.
 - **Mutare**: schimbarea spațiului proprietar (validator în ambele spații).
 - **Mai multe spații**: *Vizibil și în* — documentul devine vizibil cititorilor altor spații; validarea rămâne la spațiul proprietar.
@@ -179,6 +179,10 @@ Reguli:
 
 *Administrare → Surse de date → Adaugă sursă*: bucket S3 (AWS, MinIO etc.), folder de rețea (SMB), SharePoint, folder local/UNC.
 - Fiecare sursă se atașează unui **spațiu**; documentele ei sunt considerate aprobate și sunt vizibile cititorilor acelui spațiu.
+- Toate tipurile de surse sunt parcurse **recursiv**: folderul (sau prefixul) ales și toate subfolderele lui, oricât de adânc. Folderele ascunse (care încep cu punct) din folderele locale și de rețea sunt ignorate.
+- Un fișier sau un subfolder inaccesibil nu oprește restul: sursa apare cu starea „Parțial”, cu motivul, și se reîncearcă la sincronizarea următoare. Documentele deja indexate din acel subfolder se păstrează.
+- Un document poate fi restricționat suplimentar la anumite grupe din *Index documente*.
+- Un spațiu care are surse atașate nu poate fi șters.
 - Sincronizarea este incrementală și automată (interval configurabil); un fișier șters din sursă dispare și din aplicație.
 - Conturile/cheile au nevoie doar de drept de **citire**. Cerințele pentru echipa IT sunt afișate în dialogul sursei.
 

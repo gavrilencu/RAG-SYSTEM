@@ -3,7 +3,7 @@ import hashlib, json, queue, re, threading, time
 from functools import lru_cache
 from pathlib import Path
 
-import chromadb, ollama
+import chromadb
 from pypdf import PdfReader
 
 import config
@@ -308,10 +308,13 @@ def search(q: str, rerank: bool | None = None, allowed: set[str] | None = None) 
 
 def supports_thinking(model: str) -> bool:
     try:
-        m = next((x for x in ollama.list().models if same_model(x.model, model)), None)
-        return "thinking" in capabilities(model, (m.digest if m else "") or "")
+        for h in llm.chat_hosts():
+            m = next((x for x in h.probe.list().models if same_model(x.model, model)), None) if h.up else None
+            if m:
+                return "thinking" in capabilities(m.model, m.digest or "", h.url)
     except Exception:
-        return False
+        pass
+    return False
 
 
 def chat_stream(q: str, history: list[dict], allowed: set[str] | None = None, user: str | None = None):
@@ -402,9 +405,9 @@ def recent_queries(limit=200):
 
 # ---------- modele Ollama ----------
 @lru_cache(maxsize=64)
-def capabilities(name: str, digest: str) -> tuple[str, ...]:
+def capabilities(name: str, digest: str, url: str) -> tuple[str, ...]:
     try:
-        caps = ollama.show(name).capabilities or []
+        caps = llm.ollama.Client(host=url, timeout=10).show(name).capabilities or []
     except Exception:
         caps = []
     if not caps:
@@ -413,19 +416,25 @@ def capabilities(name: str, digest: str) -> tuple[str, ...]:
 
 
 def installed_models():
-    loaded = {m.model: m for m in ollama.ps().models}
-    out = []
-    for m in ollama.list().models:
-        d = m.details
-        caps = capabilities(m.model, m.digest or "")
-        lm = loaded.get(m.model)
-        out.append({"name": m.model, "size": m.size, "modified": m.modified_at.isoformat() if m.modified_at else None,
-                    "family": d.family if d else None, "parameters": d.parameter_size if d else None,
-                    "quantization": d.quantization_level if d else None,
-                    "kind": "embedding" if "embedding" in caps and "completion" not in caps else "chat",
-                    "capabilities": list(caps), "loaded": bool(lm),
-                    "vram": lm.size_vram if lm else 0, "context": getattr(lm, "context_length", None) if lm else None})
-    return out
+    """Modelele de pe toate serverele AI (un model aflat pe mai multe servere apare o singură dată)."""
+    out: dict[str, dict] = {}
+    for h, (models, ps) in llm.each_host(lambda h: (h.probe.list().models, h.probe.ps().models)):
+        loaded = {m.model: m for m in ps}
+        for m in models:
+            lm = loaded.get(m.model)
+            if m.model in out:
+                out[m.model]["loaded"] |= bool(lm)
+                out[m.model]["vram"] += (lm.size_vram or 0) if lm else 0
+                continue
+            d = m.details
+            caps = capabilities(m.model, m.digest or "", h.url)
+            out[m.model] = {"name": m.model, "size": m.size, "modified": m.modified_at.isoformat() if m.modified_at else None,
+                            "family": d.family if d else None, "parameters": d.parameter_size if d else None,
+                            "quantization": d.quantization_level if d else None,
+                            "kind": "embedding" if "embedding" in caps and "completion" not in caps else "chat",
+                            "capabilities": list(caps), "loaded": bool(lm),
+                            "vram": (lm.size_vram or 0) if lm else 0, "context": getattr(lm, "context_length", None) if lm else None}
+    return list(out.values())
 
 
 def same_model(a: str, b: str) -> bool:
@@ -438,19 +447,31 @@ def _is_embedding(name: str) -> bool:
     return any(same_model(m["name"], name) and m["kind"] == "embedding" for m in installed_models())
 
 
+def hosts_with(name: str) -> list:
+    """Serverele AI pe care e instalat modelul."""
+    hs = [h for h, models in llm.each_host(lambda h: h.probe.list().models) if any(same_model(m.model, name) for m in models)]
+    if not hs:
+        raise RuntimeError(f"Modelul {name} nu este instalat pe niciun server AI disponibil")
+    return hs
+
+
 def load_model(name: str):
-    if _is_embedding(name):
-        ollama.embed(model=name, input=["warmup"], keep_alive=-1)
-    else:
-        ollama.chat(model=name, messages=[{"role": "user", "content": "ok"}], think=False, keep_alive=-1,
-                    options={"num_ctx": config.get().num_ctx, "num_predict": 1})
+    emb = _is_embedding(name)
+    for h in hosts_with(name):
+        if emb:
+            h.client.embed(model=name, input=["warmup"], keep_alive=-1)
+        else:
+            h.client.chat(model=name, messages=[{"role": "user", "content": "ok"}], think=False, keep_alive=-1,
+                          options={"num_ctx": config.get().num_ctx, "num_predict": 1})
 
 
 def unload_model(name: str):
-    if _is_embedding(name):
-        ollama.embed(model=name, input=["x"], keep_alive=0)
-    else:
-        ollama.generate(model=name, prompt="", keep_alive=0)
+    emb = _is_embedding(name)
+    for h in hosts_with(name):
+        if emb:
+            h.client.embed(model=name, input=["x"], keep_alive=0)
+        else:
+            h.client.generate(model=name, prompt="", keep_alive=0)
 
 
 def warmup():

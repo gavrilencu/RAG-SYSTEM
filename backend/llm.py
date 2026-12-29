@@ -82,8 +82,34 @@ def embed_hosts() -> list[Host]:
     return [h for h in hs if h.cfg.embed] or hs
 
 
-def primary() -> ollama.Client:
-    return hosts()[0].client
+_loaded_cache: tuple[float, list[dict] | None] = (0.0, None)
+_loaded_lock = threading.Lock()
+
+
+def loaded_models() -> list[dict] | None:
+    """Modelele încărcate pe toate serverele AI; None = niciun server nu răspunde. Păstrat 5 s (interfața întreabă des)."""
+    global _loaded_cache
+    with _loaded_lock:
+        if time.time() - _loaded_cache[0] > 5:
+            res = [ps for _, ps in each_host(lambda h: h.probe.ps().models)]
+            _loaded_cache = (time.time(), [{"name": m.model, "vram": m.size_vram or 0} for ps in res for m in ps] if res else None)
+        return _loaded_cache[1]
+
+
+def each_host(fn) -> list[tuple[Host, object]]:
+    """Rulează fn(server) în paralel pe toate serverele configurate; cele care nu răspund lipsesc din rezultat."""
+    hs, out = hosts(), {}
+
+    def run(h):
+        try:
+            out[h.url] = fn(h)
+        except Exception as e:
+            if not _is_connection_error(e):
+                print(f"[server AI] {h.url}: {e}")
+    ts = [threading.Thread(target=run, args=(h,), daemon=True) for h in hs]
+    [t.start() for t in ts]
+    [t.join() for t in ts]
+    return [(h, out[h.url]) for h in hs if h.url in out]
 
 
 def _free(hs: list[Host]) -> Host | None:

@@ -18,6 +18,10 @@ Asistent pentru documente interne. Rulează integral local, cu Ollama, fără s�
 start.bat
 ```
 
+La prima pornire, `start.bat` creează mediul Python `backend/.venv` și instalează pachetele (este nevoie de Python 3.12+, Node.js și internet; dacă lipsește Microsoft Visual C++ Runtime, îl instalează și cere confirmare). OCR-ul și reranker-ul se instalează separat, în fundal.
+
+**Ollama nu trebuie instalat pe același calculator.** Aplicația pornește și fără el; serverul din rețea se adaugă din *Administrare → Modele AI → Servere AI*.
+
 Sau manual, în două terminale:
 
 ```bash

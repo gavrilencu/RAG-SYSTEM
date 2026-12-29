@@ -28,15 +28,16 @@ const STATE: Record<LibDocState, { label: string; tone: "ok" | "warn" | "err" | 
   withdrawn: { label: "Retras", tone: "neutral" },
   empty: { label: "Fără versiuni", tone: "neutral" },
 };
-const VSTATUS: Record<VersionStatus, { label: string; tone: "ok" | "warn" | "err" | "neutral" }> = {
+const VSTATUS: Record<VersionStatus, { label: string; tone: "ok" | "warn" | "err" | "neutral" | "brand" }> = {
   pending: { label: "În așteptare", tone: "warn" },
+  scheduled: { label: "Programată", tone: "brand" },
   approved: { label: "Activă", tone: "ok" },
   rejected: { label: "Respinsă", tone: "err" },
   superseded: { label: "Înlocuită", tone: "neutral" },
   withdrawn: { label: "Retrasă", tone: "neutral" },
 };
 const ACTION: Record<string, string> = {
-  upload: "a încărcat", approve: "a aprobat", reject: "a respins", withdraw: "a retras", validity: "a modificat valabilitatea", migrate: "a migrat", move: "a mutat", share: "a modificat spațiile",
+  upload: "a încărcat", approve: "a aprobat", activate: "a activat", reject: "a respins", withdraw: "a retras", validity: "a modificat valabilitatea", migrate: "a migrat", move: "a mutat", share: "a modificat spațiile",
 };
 
 export default function LibraryPage() {
@@ -258,6 +259,11 @@ function DocDrawer({ id, onClose, onChanged, onNewVersion, validatorSpaces }: {
   const load = useCallback(() => api<LibDocDetail>(`/api/library/documents/${id}`).then(setD).catch((e) => { toast(e.message, "err"); onClose(); }), [id, onClose]);
   useEffect(() => { load(); api<{ user: { username: string; source: string } | null }>("/api/auth/session").then((s) => setMe({ username: s.user?.username ?? "", local: s.user?.source === "local" })).catch(() => {}); }, [load]);
   const done = () => { load(); onChanged(); };
+  const withdrawScheduled = async (v: LibVersion) => {
+    if (!confirm(`Retragi versiunea programată v${v.number}? Versiunea activă rămâne în folosință.`)) return;
+    try { await api(`/api/library/versions/${v.id}/withdraw`, { method: "POST", json: { comment: "" } }); toast(`v${v.number} retrasă`); done(); }
+    catch (e) { toast((e as Error).message, "err"); }
+  };
 
   return (
     <div className="fixed inset-0 z-40 flex justify-end bg-black/35" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
@@ -292,7 +298,8 @@ function DocDrawer({ id, onClose, onChanged, onNewVersion, validatorSpaces }: {
                       <div className="truncate text-[11.5px] text-fg-3">{v.uploaded_by_name || v.uploaded_by} · {fmtTime(v.uploaded_at)} · {fmtBytes(v.size)}</div>
                       {v.review_comment && v.status !== "approved" && <div className="mt-0.5 text-[11.5px] text-fg-2">„{v.review_comment}” — {v.reviewed_by_name}</div>}
                     </div>
-                    <Badge tone={VSTATUS[v.status].tone}>{VSTATUS[v.status].label}</Badge>
+                    <Badge tone={VSTATUS[v.status].tone}>{VSTATUS[v.status].label}{v.status === "scheduled" && ` · din ${fmtDate(v.valid_from)}`}</Badge>
+                    {v.status === "scheduled" && d.can_validate && <Button size="sm" variant="ghost" title="Retrage versiunea programată" onClick={() => withdrawScheduled(v)}><Undo2 className="size-3.5" /></Button>}
                     <a href={versionUrl(v.id)} target="_blank" rel="noreferrer" title="Deschide" className="grid size-7 place-items-center rounded-md text-fg-3 hover:bg-surface-2 hover:text-fg"><Eye className="size-3.5" /></a>
                   </div>
                 ))}
@@ -386,8 +393,8 @@ function PendingBox({ v, canValidate, mine, selfApprove, onDone }: { v: LibVersi
     if (kind === "reject" && !comment.trim()) { toast("Scrie motivul respingerii, ca autorul să poată corecta documentul", "err"); return; }
     setBusy(kind);
     try {
-      await api(`/api/library/versions/${v.id}/${kind}`, { method: "POST", json: { comment, valid_from: from || null, valid_until: until || null } });
-      toast(kind === "approve" ? `v${v.number} aprobată — se indexează și va fi folosită în răspunsuri` : kind === "reject" ? `v${v.number} respinsă` : `v${v.number} retrasă`);
+      const r = await api<LibVersion>(`/api/library/versions/${v.id}/${kind}`, { method: "POST", json: { comment, valid_from: from || null, valid_until: until || null } });
+      toast(r.status === "scheduled" ? `v${v.number} aprobată — înlocuiește versiunea activă din ${fmtDate(r.valid_from)}` : kind === "approve" ? `v${v.number} aprobată — se indexează și va fi folosită în răspunsuri` : kind === "reject" ? `v${v.number} respinsă` : `v${v.number} retrasă`);
       onDone();
     } catch (e) { toast((e as Error).message, "err"); }
     setBusy("");

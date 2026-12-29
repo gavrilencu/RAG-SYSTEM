@@ -2,6 +2,7 @@
 
 Roluri într-un spațiu (pe grupe LDAP):  cititor (gol = toți) · contributor (încarcă) · validator (aprobă)
 Fluxul unei versiuni:  în așteptare -> aprobată (activă) | respinsă ;  aprobată -> înlocuită (de o versiune nouă) | retrasă
+  O versiune nouă valabilă din viitor rămâne „programată”: cea activă e folosită până la acea dată.
 Reguli:
   - doar versiunea activă, aprobată și în perioada de valabilitate este folosită în răspunsuri;
   - nimeni nu își aprobă propriul document (principiul celor 4 ochi) — excepție: administratorul local (contul de urgență);
@@ -143,6 +144,10 @@ def save_space(data: dict) -> dict:
 def delete_space(sid: str):
     if _q("SELECT 1 FROM documents WHERE space_id=? LIMIT 1", sid):
         raise LibraryError("Spațiul conține documente. Mută sau retrage documentele înainte de ștergere.")
+    import storage
+    src = [s.name for s in storage.load() if s.space_id == sid]
+    if src:
+        raise LibraryError(f"Spațiul are surse de date atașate: {', '.join(src)}. Atașează-le altui spațiu (Surse de date) înainte de ștergere.")
     _x("DELETE FROM doc_spaces WHERE space_id=?", sid)       # documentele doar partajate aici rămân în spațiul lor
     _x("DELETE FROM spaces WHERE id=?", sid)
 
@@ -227,19 +232,54 @@ def _doc_of(vid: str) -> tuple[dict, dict, dict]:
 
 
 def _activate(ident: dict | None, vid: str, detail: str):
-    """Versiunea devine activă: cea veche e înlocuită și scoasă din index, cea nouă e indexată."""
+    """Versiunea aprobată devine activă, în locul celei vechi. Dacă e valabilă abia din viitor, iar cea veche e încă
+    valabilă, rămâne programată (indexată din timp) și o înlocuiește la data ei — vezi promote_due."""
     import engine
-    v, d, _ = _doc_of(vid)
-    old = d["current_version_id"]
     with _lock:
-        if old:
-            ov = version(old)
-            db().execute("UPDATE versions SET status='superseded' WHERE id=?", (old,))
-            engine.remove_from_index(ov["index_id"])
-        db().execute("UPDATE versions SET status='approved' WHERE id=?", (vid,))
-        db().execute("UPDATE documents SET current_version_id=? WHERE id=?", (vid, d["id"]))
+        v, d, _ = _doc_of(vid)
+        old = version(d["current_version_id"]) if d["current_version_id"] else None
+        if old and _valid(old) and v["valid_from"] and v["valid_from"] > _today():
+            db().execute("UPDATE versions SET status='scheduled' WHERE id=?", (vid,))
+            old = None
+        else:
+            _switch(v, old)
     _event(ident, "approve", d["id"], vid, detail)
+    if old:
+        engine.remove_from_index(old["index_id"])          # în afara _lock: backup-ul ia blocările în ordine inversă
     engine.enqueue(v["index_id"], force=True)
+
+
+def _switch(v: dict, old: dict | None):
+    """Doar în baza de date; se apelează cu _lock ținut."""
+    if old:
+        db().execute("UPDATE versions SET status='superseded' WHERE id=?", (old["id"],))
+    db().execute("UPDATE versions SET status='approved' WHERE id=?", (v["id"],))
+    db().execute("UPDATE documents SET current_version_id=? WHERE id=?", (v["id"], v["doc_id"]))
+
+
+def promote_due():
+    """Versiunile programate a căror dată a venit înlocuiesc versiunea activă."""
+    import engine
+    for r in _q("SELECT id FROM versions WHERE status='scheduled' AND valid_from<=? ORDER BY valid_from, number", _today()):
+        with _lock:
+            v, d, _ = _doc_of(r["id"])
+            if v["status"] != "scheduled":                  # retrasă între timp
+                continue
+            old = version(d["current_version_id"]) if d["current_version_id"] else None
+            _switch(v, old)
+        _event(None, "activate", d["id"], v["id"], f"valabilă din {v['valid_from']}")
+        if old:
+            engine.remove_from_index(old["index_id"])
+        engine.enqueue(v["index_id"])                       # deja indexată la aprobare: doar se verifică
+
+
+def scheduler():
+    while True:
+        time.sleep(60)
+        try:
+            promote_due()
+        except Exception as e:
+            print(f"[bibliotecă] activare versiuni programate: {e}")
 
 
 def approve(ident: dict, vid: str, comment: str = "", valid_from: str | None = None, valid_until: str | None = None) -> dict:
@@ -289,6 +329,9 @@ def withdraw(ident: dict, vid: str, comment: str = "") -> dict:
         with _lock:
             db().execute("UPDATE versions SET status='withdrawn' WHERE id=?", (vid,))
             db().execute("UPDATE documents SET current_version_id=NULL WHERE id=?", (d["id"],))
+        engine.remove_from_index(v["index_id"])
+    elif v["status"] == "scheduled" and "validator" in r:
+        _x("UPDATE versions SET status='withdrawn' WHERE id=?", vid)
         engine.remove_from_index(v["index_id"])
     else:
         raise LibraryError("Nu poți retrage această versiune", 403)
@@ -451,9 +494,10 @@ def file_for(ident: dict, vid: str) -> Path:
 
 # ======================= ce intră în index / ce vede fiecare =======================
 def indexable() -> list[str]:
-    """Versiunile active aprobate (indexate; valabilitatea se verifică la căutare, ca prelungirea să nu ceară reindexare)."""
+    """Versiunile active aprobate și cele programate (indexate; valabilitatea se verifică la căutare, ca prelungirea să nu ceară reindexare)."""
     return [f"lib:{r['id']}/{r['filename']}" for r in _q(
-        "SELECT v.id, v.filename FROM documents d JOIN versions v ON v.id=d.current_version_id WHERE v.status='approved'")]
+        "SELECT v.id, v.filename FROM versions v JOIN documents d ON d.id=v.doc_id "
+        "WHERE v.status='scheduled' OR (v.status='approved' AND v.id=d.current_version_id)")]
 
 
 def visible(ident: dict | None, today: str | None = None) -> set[str]:

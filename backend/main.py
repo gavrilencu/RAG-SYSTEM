@@ -7,7 +7,7 @@ from pathlib import Path
 sys.stdout.reconfigure(encoding="utf-8")
 sys.stderr.reconfigure(encoding="utf-8")
 
-import ollama, uvicorn
+import uvicorn
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, StreamingResponse
@@ -19,8 +19,10 @@ import access, auth, backup, config, directory, engine, library, llm, monitor, s
 @asynccontextmanager
 async def lifespan(_):
     library.migrate_legacy()                                               # documentele vechi -> spațiul „General”
+    library.promote_due()                                                  # versiuni programate, scadente cât aplicația a fost oprită
     threading.Thread(target=lambda: (engine.warmup(), engine.enqueue_all()), daemon=True).start()
     threading.Thread(target=storage.scheduler, daemon=True).start()      # sincronizare automată S3
+    threading.Thread(target=library.scheduler, daemon=True).start()      # activează versiunile programate la data lor
     threading.Thread(target=monitor.sampler, daemon=True).start()        # GPU / CPU / RAM / disc la 5 s
     threading.Thread(target=backup.scheduler, daemon=True).start()       # backup zilnic în S3
     yield
@@ -57,13 +59,9 @@ def ndjson(gen):
 # ================= Public =================
 @app.get("/api/health")
 def health():
-    try:
-        loaded = [{"name": m.model, "vram": m.size_vram} for m in ollama.ps().models]
-        ok = True
-    except Exception:
-        loaded, ok = [], False
+    loaded = llm.loaded_models()                       # de pe toate serverele AI, nu doar de pe acest calculator
     s = config.get()
-    return {"ollama": ok, "loaded": loaded, "chunks": engine.collection().count(),
+    return {"ollama": loaded is not None, "loaded": loaded or [], "chunks": engine.collection().count(),
             "indexing": engine.is_busy(), "chat_model": s.chat_model, "embed_model": s.embed_model}
 
 
@@ -118,18 +116,19 @@ MAX_PER_USER = 2        # întrebări simultane per utilizator — un singur uti
 def chat(body: ChatIn, request: Request, ident: dict | None = User):
     if not body.q.strip():
         raise HTTPException(400, "Întrebare goală")
+    hist = [{"role": m["role"], "content": m["content"]} for m in body.history
+            if m.get("role") in ("user", "assistant") and isinstance(m.get("content"), str)]
+    allowed = visible(ident)
     who_key = ident["username"] if ident else f"anon:{request.client.host if request.client else ''}"
     with _active_lock:
         if _active.get(who_key, 0) >= MAX_PER_USER:
             raise HTTPException(429, "Ai deja întrebări în curs. Așteaptă să se termine.")
         _active[who_key] = _active.get(who_key, 0) + 1
-    hist = [{"role": m["role"], "content": m["content"]} for m in body.history
-            if m.get("role") in ("user", "assistant")]
-    allowed = visible(ident)
     who = ident["username"] if ident else None
 
     def gen():
         try:
+            yield                                # pornit mai jos: `finally` rulează și dacă clientul pleacă înainte de răspuns
             yield from engine.chat_stream(body.q.strip(), hist, allowed, who)
         except llm.Busy as e:
             yield {"type": "error", "message": str(e)}
@@ -141,7 +140,9 @@ def chat(body: ChatIn, request: Request, ident: dict | None = User):
                 _active[who_key] -= 1
                 if not _active[who_key]:
                     del _active[who_key]
-    return ndjson(gen())
+    g = gen()
+    next(g)
+    return ndjson(g)
 
 
 # ================= Auth =================
@@ -269,7 +270,11 @@ def put_settings(body: dict):
     if rebuild:
         threading.Thread(target=engine.rebuild, daemon=True).start()
     if new.chat_model != old.chat_model or new.num_ctx != old.num_ctx or new.llm_servers != old.llm_servers:
-        threading.Thread(target=llm.warmup, args=(new.chat_model, new.num_ctx), daemon=True).start()   # pe toate serverele AI
+        def apply():
+            llm.warmup(new.chat_model, new.num_ctx)            # pe toate serverele AI
+            if new.llm_servers != old.llm_servers and not rebuild:
+                engine.enqueue_all()                           # documentele neindexate cât nu exista un server AI (restul se sar)
+        threading.Thread(target=apply, daemon=True).start()
     return {"settings": config.public(new), "reindexing": rebuild}
 
 
@@ -290,22 +295,30 @@ def prompt_preview(body: PromptIn):
 # ================= Admin: modele =================
 @app.get("/api/admin/models", dependencies=[admin])
 def models():
-    try:
-        return {"models": engine.installed_models()}
-    except Exception as e:
-        raise HTTPException(503, f"Ollama indisponibil: {e}")
+    return {"models": engine.installed_models()}       # gol dacă niciun server AI nu răspunde (se vede în „Servere AI”)
 
 
 class ModelIn(BaseModel):
     name: str
 
 
+def _model_call(fn, name: str):
+    try:
+        return fn(name)
+    except Exception as e:
+        raise HTTPException(503, str(e))
+
+
 @app.post("/api/admin/models/pull", dependencies=[admin])
 def pull(body: ModelIn):
     def gen():
         try:
-            for p in ollama.pull(body.name.strip(), stream=True):
-                yield {"status": p.status, "completed": p.completed, "total": p.total}
+            targets = [h for h, _ in llm.each_host(lambda h: h.probe.list())]
+            if not targets:
+                raise RuntimeError("Niciun server AI nu răspunde")
+            for h in targets:
+                for p in h.client.pull(body.name.strip(), stream=True):
+                    yield {"status": f"{h.cfg.name or h.url}: {p.status}", "completed": p.completed, "total": p.total}
             engine.capabilities.cache_clear()
             yield {"status": "success", "done": True}
         except Exception as e:
@@ -315,22 +328,23 @@ def pull(body: ModelIn):
 
 @app.post("/api/admin/models/load", dependencies=[admin])
 def load(body: ModelIn):
-    engine.load_model(body.name)
+    _model_call(engine.load_model, body.name)
     return {"ok": True}
 
 
 @app.post("/api/admin/models/unload", dependencies=[admin])
 def unload(body: ModelIn):
-    engine.unload_model(body.name)
+    _model_call(engine.unload_model, body.name)
     return {"ok": True}
 
 
 @app.delete("/api/admin/models/{name:path}", dependencies=[admin])
 def delete_model(name: str):
     s = config.get()
-    if any(engine.same_model(name, m) for m in (s.chat_model, s.embed_model)):
+    if any(engine.same_model(name, m) for m in (s.chat_model, s.embed_model, *(x.chat_model for x in s.llm_servers if x.chat_model))):
         raise HTTPException(400, "Modelul este folosit în configurația activă")
-    ollama.delete(name)
+    for h in _model_call(engine.hosts_with, name):
+        h.client.delete(name)
     return {"ok": True}
 
 
@@ -561,12 +575,10 @@ def sync_storage(sid: str):
 def monitoring(window: int = 3600):
     window = max(300, min(window, 7 * 86400))
     snap = monitor.snapshot(engine.recent_queries(5000), window)
-    try:
-        snap["models"] = [{"name": m.model, "vram": m.size_vram} for m in ollama.ps().models]
-        snap["ollama"] = True
-    except Exception as e:
-        snap["models"], snap["ollama"] = [], False
-        snap["errors"].insert(0, {"ts": time.time(), "source": "ollama", "message": f"Ollama indisponibil: {e}", "detail": ""})
+    loaded = llm.loaded_models()
+    snap["models"], snap["ollama"] = loaded or [], loaded is not None
+    if loaded is None:
+        snap["errors"].insert(0, {"ts": time.time(), "source": "server AI", "message": "Niciun server AI (Ollama) nu răspunde", "detail": ""})
     snap["llm_hosts"] = llm.status()
     snap["queue"] = llm.queue_length()
     import worker_client

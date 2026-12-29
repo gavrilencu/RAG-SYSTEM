@@ -85,7 +85,7 @@ export async function streamNdjson<E>(
 // ---------- tipuri ----------
 export type GroupRef = { dn: string; name: string };
 export type SyncStatus = { state: "idle" | "syncing" | "ok" | "error"; progress?: string; last_sync?: number; last_attempt?: number; duration_s?: number;
-  added?: number; updated?: number; removed?: number; unchanged?: number; last_error?: string | null; objects: number };
+  added?: number; updated?: number; removed?: number; unchanged?: number; last_error?: string | null; warning?: string | null; objects: number };
 export type SourceType = "s3" | "smb" | "folder" | "sharepoint";
 export type S3Source = {
   id?: string; type: SourceType; name: string; enabled: boolean; sync_minutes: number; max_file_mb: number; space_id: string;
@@ -158,14 +158,14 @@ export type Space = {
   id: string; name: string; description: string; readers: GroupRef[]; uploaders: GroupRef[]; validators: GroupRef[];
   require_approval: boolean; roles?: SpaceRole[]; documents?: number;
 };
-export type VersionStatus = "pending" | "approved" | "rejected" | "superseded" | "withdrawn";
+export type VersionStatus = "pending" | "scheduled" | "approved" | "rejected" | "superseded" | "withdrawn";
 export type LibVersion = {
   id: string; doc_id: string; number: number; filename: string; size: number; status: VersionStatus; index_id: string;
   uploaded_by: string; uploaded_by_name: string; uploaded_at: number; note: string;
   reviewed_by: string | null; reviewed_by_name: string | null; reviewed_at: number | null; review_comment: string;
   valid_from: string | null; valid_until: string | null;
 };
-export type LibDocState = "active" | "expired" | "scheduled" | "pending" | VersionStatus | "empty";
+export type LibDocState = "active" | "expired" | VersionStatus | "empty";
 export type LibDoc = {
   id: string; title: string; space_id: string; space_name: string; extra_spaces: { id: string; name: string }[]; state: LibDocState;
   current: LibVersion | null; pending: LibVersion | null; latest: LibVersion | null; versions: number;

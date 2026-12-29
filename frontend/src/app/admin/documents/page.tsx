@@ -91,11 +91,11 @@ export default function DocumentsPage() {
                       </div>
                     </td>
                     <td className="whitespace-nowrap">
-                      {d.origin === "local" ? (
+                      {d.origin !== "library" ? (
                         <button onClick={() => setAclDoc(d)} title="Acces" className="flex items-center gap-1.5 text-fg-2 hover:text-brand">
-                          {d.access?.length ? <><LockKeyhole className="size-3.5 text-warn" />{d.access.map((g) => g.name).join(", ")}</> : "Toți utilizatorii"}
+                          {d.access?.length ? <><LockKeyhole className="size-3.5 text-warn" />{d.access.map((g) => g.name).join(", ")}</> : d.origin === "local" ? "Toți utilizatorii" : <>{d.origin_name}{d.space && <span className="text-fg-3"> · {d.space}</span>}</>}
                         </button>
-                      ) : <span className="text-fg-2">{d.origin_name}{d.space && d.origin !== "library" && <span className="text-fg-3"> · {d.space}</span>}</span>}
+                      ) : <span className="text-fg-2">{d.origin_name}</span>}
                     </td>
                     <td><DocState d={d} /></td>
                     <td className="num text-fg-2">{d.pages || "—"}</td>
@@ -176,12 +176,13 @@ function SearchTester() {
 /** Cine vede documentul: toți utilizatorii sau doar anumite grupe. */
 function AccessDialog({ doc, onClose, onSaved }: { doc: DocInfo; onClose: () => void; onSaved: () => void }) {
   const [groups, setGroups] = useState<GroupRef[]>(doc.access ?? []);
+  const everyone = doc.origin === "local" ? "toți utilizatorii" : "toți cititorii spațiului sursei";
   const [saving, setSaving] = useState(false);
   const save = async () => {
     setSaving(true);
     try {
       await api(`/api/admin/documents/${encodeURIComponent(doc.name)}/access`, { method: "PUT", json: { groups } });
-      toast(groups.length ? <>„{doc.display}” e vizibil doar pentru {groups.map((g) => g.name).join(", ")}</> : <>„{doc.display}” e vizibil pentru toți utilizatorii</>);
+      toast(groups.length ? <>„{doc.display}” e vizibil doar pentru {groups.map((g) => g.name).join(", ")}</> : <>„{doc.display}” e vizibil pentru {everyone}</>);
       onSaved();
     } catch (e) { toast((e as Error).message, "err"); }
     setSaving(false);
@@ -189,7 +190,7 @@ function AccessDialog({ doc, onClose, onSaved }: { doc: DocInfo; onClose: () => 
   return (
     <Modal title="Acces la document" subtitle={doc.display} onClose={onClose}
       footer={<><Button size="sm" variant="ghost" onClick={onClose}>Renunță</Button><Button size="sm" variant="primary" loading={saving} onClick={save}>Salvează</Button></>}>
-      <Field label="Grupe cu acces" hint="Nicio grupă = vizibil pentru toți utilizatorii. Administratorii văd tot.">
+      <Field label="Grupe cu acces" hint={`Nicio grupă = vizibil pentru ${everyone}. Administratorii văd tot.`}>
         <GroupPicker value={groups} onChange={setGroups} />
       </Field>
     </Modal>
