@@ -45,6 +45,7 @@ class Settings(BaseModel):
     rewrite_followups: bool = True    # „Și pentru Premium?” -> întrebare completă înainte de căutare
     date_awareness: bool = True       # marchează tarifele în vigoare / expirate / viitoare
     suggest_followups: bool = True
+    translate_answers: bool = False   # tot răspunsul în limba întrebării, inclusiv termenii și titlurile din documente
     ocr_enabled: bool = True          # OCR pentru paginile PDF scanate (fără text)
     llm_hosts: list[str] = Field(default_factory=list)   # (vechi) doar adrese — păstrat pentru compatibilitate
     llm_servers: list[LlmServer] = Field(default_factory=list)   # servere Ollama cu roluri (gol = OLLAMA_HOST / localhost)

@@ -67,6 +67,7 @@ export default function SettingsPage() {
             <SettingRow title="Căutare hibridă" hint="Combină căutarea după sens cu cea după termeni exacți (coduri, denumiri)."><Switch checked={s.hybrid_search} onChange={(v) => set("hybrid_search", v)} /></SettingRow>
             <SettingRow title="Completare întrebări de continuare" hint="„Și pentru cardul Premium?” devine o întrebare completă înainte de căutare."><Switch checked={s.rewrite_followups} onChange={(v) => set("rewrite_followups", v)} /></SettingRow>
             <SettingRow title="Întrebări înrudite" hint="Trei întrebări generate din documentele găsite, afișate după răspuns."><Switch checked={s.suggest_followups} onChange={(v) => set("suggest_followups", v)} /></SettingRow>
+            <SettingRow title="Traducere completă a răspunsului" hint="Pornit: la o întrebare în rusă sau engleză se traduc și titlurile, termenii și formulările din documente. Dacă modelul lasă text netradus, răspunsul e tradus încă o dată (durează câteva secunde în plus). Oprit: termenii din documente pot rămâne în română."><Switch checked={s.translate_answers} onChange={(v) => set("translate_answers", v)} /></SettingRow>
             <SettingRow title="Perioade de valabilitate" hint="Marchează tarifele în vigoare, expirate sau viitoare."><Switch checked={s.date_awareness} onChange={(v) => set("date_awareness", v)} /></SettingRow>
           </div>
         </Card>

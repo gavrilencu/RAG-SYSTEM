@@ -194,7 +194,7 @@ Reguli:
 |---|---|
 | Generare | temperatură, memoria conversației, lungimea răspunsului, fereastra de context (recomandat **8192**) |
 | Căutare | numărul de fragmente, pragul de relevanță, reordonarea rezultatelor |
-| Funcții | căutare hibridă, completarea întrebărilor de continuare, întrebări înrudite, perioade de valabilitate |
+| Funcții | căutare hibridă, completarea întrebărilor de continuare, întrebări înrudite, traducere completă a răspunsului (rusă, engleză), perioade de valabilitate |
 | Indexare | dimensiunea fragmentelor (schimbarea reindexează), OCR |
 | Procesare GPU | adresa serviciului GPU (secțiunea 5) |
 | Instrucțiuni pentru asistent | vezi mai jos |

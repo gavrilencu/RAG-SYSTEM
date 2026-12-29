@@ -142,6 +142,24 @@ def rewrite_query(question: str, history: list[dict]) -> str:
         return question
 
 
+# ======================= Traducerea completă a răspunsului =======================
+def translate(answer: str, lang: str) -> str | None:
+    """Răspunsul tradus integral; None dacă traducerea a eșuat, s-a tăiat sau a schimbat cifre / citări (rămâne originalul)."""
+    import prompts
+    s = config.get()
+    try:
+        r = llm.chat(model=s.chat_model, messages=[{"role": "user", "content": prompts.translate_message(answer, lang)}], think=False,
+                     keep_alive=-1, options={"num_ctx": s.num_ctx, "temperature": 0, "num_predict": s.num_ctx // 2})
+        out = re.sub(r"</?text>", "", r.message.content or "").strip()
+    except Exception as e:
+        print("[translate]", e)
+        return None
+    if not out or r.done_reason == "length" or not prompts.same_facts(answer, out):
+        print("[translate] traducere respinsă (tăiată sau cu alte cifre / citări)")
+        return None
+    return out
+
+
 # ======================= Perioade de valabilitate =======================
 _DATE = r"(\d{1,2})[./](\d{1,2})[./](\d{4})"
 _UNTIL = re.compile(rf"\b(p[âîa]n[ăa] (?:la|pe)|inclusiv p[âîa]n[ăa] la)\s+{_DATE}", re.I)

@@ -125,6 +125,7 @@ export type ChatEvent =
   | { type: "token"; t: string }
   | { type: "done"; retrieval_ms: number; first_token_ms: number; total_ms: number; thinking_ms?: number | null; tokens?: number; tokens_per_sec?: number; suggestions_pending?: boolean }
   | { type: "suggestions"; items: string[] }
+  | { type: "replace"; t: string }
   | { type: "error"; message: string };
 
 export type Health = {
@@ -137,7 +138,7 @@ export type Settings = {
   chat_model: string; embed_model: string;
   temperature: number; num_ctx: number; max_tokens: number; top_k: number; min_score: number;
   chunk_size: number; chunk_overlap: number; history_turns: number; think: boolean;
-  hybrid_search: boolean; rerank: boolean; rewrite_followups: boolean; date_awareness: boolean; suggest_followups: boolean;
+  hybrid_search: boolean; rerank: boolean; rewrite_followups: boolean; date_awareness: boolean; suggest_followups: boolean; translate_answers: boolean;
   ocr_enabled: boolean; rerank_mode: "off" | "gpu" | "llm"; gpu_worker_url: string; llm_hosts: string[]; llm_servers: LlmServer[]; llm_parallel: number;
   system_prompt: string; rules: string[]; collection: string;
 };

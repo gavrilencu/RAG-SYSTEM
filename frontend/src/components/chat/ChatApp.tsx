@@ -132,6 +132,7 @@ export default function ChatApp() {
         else if (e.type === "thinking") patchLast((m) => ({ ...m, thinking: (m.thinking ?? "") + e.t }));
         else if (e.type === "token") patchLast((m) => ({ ...m, queue: undefined, content: m.content + e.t }));
         else if (e.type === "done") { patchLast((m) => ({ ...m, metrics: e, suggesting: !!e.suggestions_pending })); release(); }
+        else if (e.type === "replace") patchLast((m) => ({ ...m, content: e.t }));
         else if (e.type === "suggestions") patchLast((m) => ({ ...m, suggestions: e.items, suggesting: false }));
         else if (e.type === "error") patchLast((m) => ({ ...m, error: e.message }));
       }, myCtrl.signal);

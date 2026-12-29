@@ -330,7 +330,7 @@ def chat_stream(q: str, history: list[dict], allowed: set[str] | None = None, us
     # totul trebuie să încapă în fereastra de context (altfel Ollama respinge cererea). Estimare: ~3,2 caractere / token.
     # 1) schimburile vechi din istoric se scot până rămâne loc și pentru răspuns;
     # 2) fragmentele cele mai puțin relevante se scot doar dacă altfel cererea n-ar încăpea deloc (minim unul).
-    size = lambda: len(system) + len(q) + 800 + sum(len(m.get("content") or "") for m in hist) + sum(len(h["text"]) + 80 for h in hits)
+    size = lambda: len(system) + len(q) + 1100 + sum(len(m.get("content") or "") for m in hist) + sum(len(h["text"]) + 80 for h in hits)
     while hist and size() > (s.num_ctx - min(s.max_tokens, s.num_ctx // 4)) * 3.2:
         hist = hist[2:]
     while len(hits) > 1 and size() > (s.num_ctx - 256) * 3.2:
@@ -343,7 +343,7 @@ def chat_stream(q: str, history: list[dict], allowed: set[str] | None = None, us
         return f"[{i + 1}] {display_name(h['source'])}{f', pag. {h["page"]}' if h['page'] else ''}\n{text}"
     ctx = "\n\n".join(block(i, h) for i, h in enumerate(hits))
     msgs = [{"role": "system", "content": system}, *hist,
-            {"role": "user", "content": prompts.user_message(ctx, q, bool(prompts.clean_rules(s.rules)), lang)}]
+            {"role": "user", "content": prompts.user_message(ctx, q, bool(prompts.clean_rules(s.rules)), lang, s.translate_answers)}]
     first, first_think, answer, stats, waited = None, None, "", {}, None
     for kind, part in llm.chat_stream(model=model, messages=msgs, keep_alive=-1, think_budget=4096,
                                       options={"num_ctx": s.num_ctx, "temperature": s.temperature,
@@ -367,6 +367,11 @@ def chat_stream(q: str, history: list[dict], allowed: set[str] | None = None, us
         if part.done:
             ev, ed = part.eval_count or 0, (part.eval_duration or 0) / 1e9
             stats = {"tokens": ev, "tokens_per_sec": round(ev / ed, 1) if ed else None}
+    if s.translate_answers and prompts.untranslated(answer, lang):      # modelele mici mai copiază din documente
+        translated = R.translate(answer, lang)
+        if translated:
+            answer = translated
+            yield {"type": "replace", "t": answer}
     done = {"type": "done", "retrieval_ms": t_ret,
             "first_token_ms": int(((first or time.time()) - t0) * 1000),
             "thinking_ms": int((first - first_think) * 1000) if first and first_think else None,
