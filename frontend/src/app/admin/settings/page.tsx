@@ -68,7 +68,6 @@ export default function SettingsPage() {
             <SettingRow title="Completare întrebări de continuare" hint="„Și pentru cardul Premium?” devine o întrebare completă înainte de căutare."><Switch checked={s.rewrite_followups} onChange={(v) => set("rewrite_followups", v)} /></SettingRow>
             <SettingRow title="Întrebări înrudite" hint="Trei întrebări generate din documentele găsite, afișate după răspuns."><Switch checked={s.suggest_followups} onChange={(v) => set("suggest_followups", v)} /></SettingRow>
             <SettingRow title="Perioade de valabilitate" hint="Marchează tarifele în vigoare, expirate sau viitoare."><Switch checked={s.date_awareness} onChange={(v) => set("date_awareness", v)} /></SettingRow>
-            <SettingRow title="Mod de raționament" hint="Calitate mai bună la întrebări complexe, dar mult mai lent."><Switch checked={s.think} onChange={(v) => set("think", v)} /></SettingRow>
           </div>
         </Card>
 

@@ -306,22 +306,17 @@ def search(q: str, rerank: bool | None = None, allowed: set[str] | None = None) 
     return hits[:s.top_k]
 
 
-def supports_thinking(model: str) -> bool:
-    try:
-        for h in llm.chat_hosts():
-            m = next((x for x in h.probe.list().models if same_model(x.model, model)), None) if h.up else None
-            if m:
-                return "thinking" in capabilities(m.model, m.digest or "", h.url)
-    except Exception:
-        pass
-    return False
+def thinking_enabled() -> bool:
+    """Cel puțin un server de chat are raționamentul pornit (fiecare server are propria setare)."""
+    g = config.get().think
+    return any(h.cfg.think if h.cfg.think is not None else g for h in llm.chat_hosts())
 
 
 def chat_stream(q: str, history: list[dict], allowed: set[str] | None = None, user: str | None = None):
     """Modelul și modul thinking sunt stabilite exclusiv de administrator (settings.json)."""
     s = config.get()
     model = s.chat_model
-    think = s.think and supports_thinking(model)
+    think = thinking_enabled()
     t0 = time.time()
     hist = history[-2 * s.history_turns:] if s.history_turns else []
     # întrebările de continuare se reformulează (doar pentru căutare)
@@ -350,10 +345,9 @@ def chat_stream(q: str, history: list[dict], allowed: set[str] | None = None, us
     msgs = [{"role": "system", "content": system}, *hist,
             {"role": "user", "content": prompts.user_message(ctx, q, bool(prompts.clean_rules(s.rules)), lang)}]
     first, first_think, answer, stats, waited = None, None, "", {}, None
-    for kind, part in llm.chat_stream(model=model, messages=msgs, think=think, keep_alive=-1,
+    for kind, part in llm.chat_stream(model=model, messages=msgs, keep_alive=-1, think_budget=4096,
                                       options={"num_ctx": s.num_ctx, "temperature": s.temperature,
-                                               # raționamentul are buget separat, ca să nu taie răspunsul
-                                               "num_predict": s.max_tokens + (4096 if think else 0)}):
+                                               "num_predict": s.max_tokens}):
         if kind == "model":                        # serverul ales poate avea propriul model de chat
             model = part
             continue
@@ -405,12 +399,16 @@ def recent_queries(limit=200):
 
 
 # ---------- modele Ollama ----------
-@lru_cache(maxsize=64)
+@lru_cache(maxsize=256)
+def _show(name: str, digest: str, url: str) -> tuple[str, ...]:
+    return tuple(llm.ollama.Client(host=url, timeout=10).show(name).capabilities or [])      # erorile nu rămân în cache
+
+
 def capabilities(name: str, digest: str, url: str) -> tuple[str, ...]:
     try:
-        caps = llm.ollama.Client(host=url, timeout=10).show(name).capabilities or []
+        caps = _show(name, digest, url)
     except Exception:
-        caps = []
+        caps = ()
     if not caps:
         caps = ["embedding"] if re.search(r"embed|bge|e5|minilm", name, re.I) else ["completion"]
     return tuple(caps)

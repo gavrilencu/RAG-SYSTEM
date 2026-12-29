@@ -20,7 +20,7 @@ start.bat
 
 La prima pornire, `start.bat` creează mediul Python `backend/.venv` și instalează pachetele (este nevoie de Python 3.12+, Node.js și internet; dacă lipsește Microsoft Visual C++ Runtime, îl instalează și cere confirmare). OCR-ul și reranker-ul se instalează separat, în fundal.
 
-**Ollama nu trebuie instalat pe același calculator.** Aplicația pornește și fără el; serverul din rețea se adaugă din *Administrare → Modele AI → Servere AI*.
+**Ollama nu trebuie instalat pe același calculator.** Aplicația pornește și fără el; serverul din rețea se adaugă din *Administrare → Modele AI → Adaugă server GPU*.
 
 Sau manual, în două terminale:
 
@@ -235,7 +235,7 @@ python eval.py --local chat_model=qwen3.5:4b     # compară alt model fără să
 
 ## Procesare GPU separată (reranker și OCR)
 
-Chat-ul și embedding-urile rulează pe serverele Ollama (*Admin → Modele AI → Servere AI*). Reranker-ul și OCR-ul pot rula:
+Chat-ul și embedding-urile rulează pe serverele Ollama (*Admin → Modele AI*). Reranker-ul și OCR-ul pot rula:
 - **local**, în backend (implicit; pe GPU dacă backend-ul are CUDA, altfel pe procesor);
 - **pe un serviciu GPU separat**, de exemplu când backend-ul stă în Kubernetes fără GPU.
 

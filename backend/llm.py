@@ -10,7 +10,7 @@ from __future__ import annotations
 import itertools, threading, time
 from contextlib import contextmanager
 
-import ollama
+import httpx, ollama
 
 import config
 
@@ -25,8 +25,8 @@ class Busy(Exception):
 class Host:
     def __init__(self, url: str):
         self.url = url
-        self.client = ollama.Client(host=url)
-        self.probe = ollama.Client(host=url, timeout=5)      # pentru stare (nu blochează pagina dacă serverul nu răspunde)
+        self.client = ollama.Client(host=url, timeout=httpx.Timeout(None, connect=5))
+        self.probe = ollama.Client(host=url, timeout=httpx.Timeout(5, connect=2))      # pentru stare (nu blochează pagina dacă serverul nu răspunde)
         self.cfg = config.LlmServer(url=url)
         self.active = 0
         self.served = 0
@@ -45,6 +45,12 @@ class Host:
 
     def model_for(self, default: str) -> str:
         return self.cfg.chat_model or default
+
+    def think_for(self, model: str) -> bool:
+        """Raționament pornit pe acest server și suportat de model (altfel Ollama respinge cererea)."""
+        import engine
+        on = self.cfg.think if self.cfg.think is not None else config.get().think
+        return on and "thinking" in engine.capabilities(model, "", self.url)
 
 
 _lock = threading.Condition()
@@ -66,7 +72,9 @@ def hosts() -> list[Host]:
     urls = [x.url for x in servers]
     with _lock:
         for x in servers:
-            _hosts.setdefault(x.url, Host(x.url)).cfg = x
+            if x.url not in _hosts:
+                _hosts[x.url] = Host(x.url)
+            _hosts[x.url].cfg = x
         for u in [u for u in _hosts if u not in urls]:
             del _hosts[u]
         return [_hosts[u] for u in urls]
@@ -234,7 +242,7 @@ def chat(**kw):
                 tried.add(h.url)
 
 
-def chat_stream(**kw):
+def chat_stream(think_budget: int = 0, **kw):
     """Generator pentru răspunsul principal: („queue”, poziție) cât așteaptă, („model”, modelul serverului ales),
     apoi („part”, bucată de răspuns).
     Preluare automată pe alt server doar înainte de primul token (altfel răspunsul s-ar dubla)."""
@@ -250,7 +258,11 @@ def chat_stream(**kw):
         model = host.model_for(kw["model"])
         yield "model", model
         try:
-            for part in host.client.chat(stream=True, **{**kw, "model": model}):
+            think = host.think_for(model)
+            opts = kw.get("options", {})
+            if think and "num_predict" in opts:        # raționamentul are buget separat, ca să nu taie răspunsul
+                opts = {**opts, "num_predict": opts["num_predict"] + think_budget}
+            for part in host.client.chat(stream=True, **{**kw, "model": model, "think": think, "options": opts}):
                 started = True
                 yield "part", part
             release(host, (time.time() - started_at) * 1000)
@@ -274,10 +286,11 @@ def embed(**kw):
         try:
             return h.client.embed(**kw)
         except Exception as e:
-            if not _is_connection_error(e):
-                raise
-            mark_down(h, e)
             last = e
+            if _is_connection_error(e):
+                mark_down(h, e)                  # altfel (ex. modelul lipsește pe acest server) încerc următorul
+    if last and not _is_connection_error(last):
+        raise last
     raise Busy(f"Niciun server AI nu răspunde: {last}")
 
 
@@ -302,7 +315,7 @@ def status() -> list[dict]:
         has = lambda m: m in names or f"{m}:latest" in names
         chat_model = h.model_for(s.chat_model)
         return {"url": h.url, "name": h.cfg.name, "chat": h.cfg.chat, "embed": h.cfg.embed, "chat_model": chat_model,
-                "chat_model_override": h.cfg.chat_model, "parallel": h.cfg.parallel,
+                "chat_model_override": h.cfg.chat_model, "parallel": h.cfg.parallel, "think": h.cfg.think if h.cfg.think is not None else s.think,
                 "reachable": reachable, "up": h.up and reachable, "version": version,
                 "active": h.active, "capacity": h.capacity, "served": h.served, "errors": h.errors, "last_error": h.last_error,
                 "avg_ms": int(h.total_ms / h.served) if h.served else None,
@@ -317,6 +330,38 @@ def status() -> list[dict]:
     [t.start() for t in ts]
     [t.join(timeout=8) for t in ts]
     return [o or {"url": h.url, "name": h.cfg.name, "reachable": False, "up": False, "last_error": "timeout"} for o, h in zip(out, hs)]
+
+
+def candidates(address: str) -> list[str]:
+    """„10.0.0.5”, „10.0.0.5:11434”, „gpu.banca.local”, „https://ollama.banca.md” -> adresele de încercat, în ordine."""
+    a = address.strip().rstrip("/")
+    if "://" in a:
+        return [a]
+    host = a.split("/", 1)[0]
+    return [f"http://{a}"] if ":" in host else [f"http://{a}:11434", f"https://{a}", f"http://{a}"]
+
+
+def check(address: str) -> dict:
+    """Găsește serverul Ollama la adresa dată și modelele lui, cu tipul fiecăruia (chat / embedding / raționament)."""
+    from concurrent.futures import ThreadPoolExecutor
+    import engine
+
+    def probe(url: str):
+        try:
+            return ollama.Client(host=url, timeout=httpx.Timeout(10, connect=4)).list().models, None
+        except Exception as e:
+            return None, (str(e).splitlines() or [type(e).__name__])[0][:160]
+    urls = candidates(address)
+    with ThreadPoolExecutor(8) as ex:
+        res = list(ex.map(probe, urls))
+        url, models = next(((u, m) for u, (m, _) in zip(urls, res) if m is not None), (None, None))
+        if url is None:
+            return {"ok": False, "error": f"Niciun server Ollama la {' sau '.join(urls)}. Verificați adresa, portul și firewall-ul; "
+                                          f"pe server: OLLAMA_HOST=0.0.0.0:11434. ({res[0][1]})"}
+        caps = list(ex.map(lambda m: engine.capabilities(m.model, m.digest or "", url), models))
+    return {"ok": True, "url": url, "models": sorted(({
+        "name": m.model, "size": m.size or 0, "parameters": m.details.parameter_size if m.details else None, "thinking": "thinking" in c,
+        "kind": "embedding" if "embedding" in c and "completion" not in c else "chat"} for m, c in zip(models, caps)), key=lambda x: x["name"])}
 
 
 def warmup(model: str, num_ctx: int):

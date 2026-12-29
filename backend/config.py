@@ -25,7 +25,8 @@ class LlmServer(BaseModel):
     chat: bool = True                 # primește întrebări (generare răspunsuri)
     embed: bool = True                # calculează embedding-uri (căutare / indexare) — cu modelul global
     chat_model: str = ""              # gol = modelul de chat global
-    parallel: int = Field(0, ge=0, le=16)   # 0 = valoarea globală llm_parallel
+    parallel: int = Field(0, ge=0, le=64)   # utilizatori serviți simultan; 0 = valoarea globală llm_parallel
+    think: bool | None = None         # mod de raționament pe acest server; None = setarea globală
 
 
 class Settings(BaseModel):

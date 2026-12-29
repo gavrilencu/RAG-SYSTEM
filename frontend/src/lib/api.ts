@@ -205,7 +205,8 @@ export type GpuWorker = {
   rerank_loaded?: boolean; ocr_loaded?: boolean; requests?: { rerank: number; ocr: number }; avg_ms?: { rerank: number | null; ocr: number | null };
   rerank_ms?: number;
 };
-export type LlmServer = { url: string; name: string; chat: boolean; embed: boolean; chat_model: string; parallel: number };
+export type LlmServer = { url: string; name: string; chat: boolean; embed: boolean; chat_model: string; parallel: number; think: boolean };
+export type LlmCheck = { ok: boolean; error?: string; url: string; models: { name: string; size: number; parameters: string | null; thinking: boolean; kind: "chat" | "embedding" }[] };
 export type LlmHost = {
   url: string; name: string; chat: boolean; embed: boolean; chat_model: string; chat_model_override: string; parallel: number;
   reachable: boolean; up: boolean; version: string | null; active: number; capacity: number; served: number; errors: number;

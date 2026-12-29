@@ -73,7 +73,7 @@ def visible(ident: dict | None) -> set[str]:
 @app.get("/api/config")
 def public_config(ident: dict | None = User):
     s = config.get()
-    return {"chat_model": s.chat_model, "think": s.think and engine.supports_thinking(s.chat_model),
+    return {"chat_model": s.chat_model, "think": engine.thinking_enabled(),
             "documents": len(visible(ident))}
 
 
@@ -319,7 +319,7 @@ def pull(body: ModelIn):
             for h in targets:
                 for p in h.client.pull(body.name.strip(), stream=True):
                     yield {"status": f"{h.cfg.name or h.url}: {p.status}", "completed": p.completed, "total": p.total}
-            engine.capabilities.cache_clear()
+            engine._show.cache_clear()
             yield {"status": "success", "done": True}
         except Exception as e:
             yield {"status": "error", "error": str(e), "done": True}
@@ -638,10 +638,71 @@ def run_backup():
 
 # ================= Admin: servere AI =================
 @app.get("/api/admin/llm", dependencies=[admin])
-def llm_hosts():
+def llm_servers():
+    """Serverele salvate — răspunde imediat, fără să le interogheze (starea lor: /api/admin/llm/status)."""
     s = config.get()
-    return {"hosts": llm.status(), "servers": [x.model_dump() for x in llm._servers()], "parallel": s.llm_parallel,
-            "queue": llm.queue_length(), "chat_model": s.chat_model, "embed_model": s.embed_model}
+    return {"servers": [{**x.model_dump(), "chat_model": x.chat_model or s.chat_model, "parallel": x.parallel or s.llm_parallel,
+                         "think": s.think if x.think is None else x.think} for x in llm._servers()],
+            "implicit": not (s.llm_servers or s.llm_hosts), "embed_model": s.embed_model}
+
+
+@app.get("/api/admin/llm/status", dependencies=[admin])
+def llm_status():
+    return {"hosts": llm.status(), "queue": llm.queue_length()}
+
+
+class LlmCheckIn(BaseModel):
+    address: str
+
+
+@app.post("/api/admin/llm/check", dependencies=[admin])
+def llm_check(body: LlmCheckIn):
+    if not body.address.strip():
+        raise HTTPException(400, "Introduceți adresa serverului")
+    return llm.check(body.address)
+
+
+class LlmServerIn(BaseModel):
+    old_url: str | None = None        # la editare: serverul modificat
+    url: str
+    name: str = ""
+    chat_model: str = ""              # gol = nu răspunde la întrebări
+    embed_model: str = ""             # gol = nu calculează embedding-uri; modelul e comun tuturor serverelor
+    think: bool = False
+    parallel: int = 1
+
+
+def _save_servers(servers: list[dict], **extra) -> dict:
+    first = next((x["chat_model"] for x in servers if x["chat"] and x["chat_model"]), None)
+    return put_settings({"llm_servers": servers, "llm_hosts": [], **({"chat_model": first} if first else {}), **extra})
+
+
+@app.post("/api/admin/llm/servers", dependencies=[admin])
+def save_llm_server(body: LlmServerIn):
+    s = config.get()
+    if not (body.chat_model or body.embed_model):
+        raise HTTPException(400, "Alegeți cel puțin un model: de chat sau de embedding")
+    current = [x.model_dump() for x in llm._servers()]
+    if not (s.llm_servers or s.llm_hosts):              # serverul implicit (local / Docker) se păstrează doar dacă există cu adevărat
+        current = [x for x, h in zip(current, llm.status()) if h["reachable"]]
+    new = {"url": body.url.strip().rstrip("/"), "name": body.name.strip(), "chat": bool(body.chat_model), "chat_model": body.chat_model,
+           "embed": bool(body.embed_model), "think": body.think, "parallel": body.parallel}
+    if any(x["url"] == new["url"] and x["url"] != body.old_url for x in current):
+        raise HTTPException(409, "Serverul este deja în listă")
+    pos = next((i for i, x in enumerate(current) if x["url"] == body.old_url), None)
+    if pos is None:
+        current.append(new)
+    else:
+        current[pos] = new
+    em = body.embed_model.removesuffix(":latest")
+    r = _save_servers(current, **({"embed_model": em} if em and not engine.same_model(em, s.embed_model) else {}))
+    return {"ok": True, "reindexing": r["reindexing"]}
+
+
+@app.delete("/api/admin/llm/servers", dependencies=[admin])
+def delete_llm_server(url: str):
+    _save_servers([x.model_dump() for x in config.get().llm_servers if x.url != url])
+    return {"ok": True}
 
 
 class WorkerIn(BaseModel):

@@ -55,7 +55,7 @@ Contul local **admin**:
 
 ## 4. Servere AI (Ollama)
 
-*Administrare → Modele AI → Servere AI*
+*Administrare → Modele AI*
 
 1. Instalați Ollama pe fiecare server AI și descărcați modelele, de ex.:
    ```bash
@@ -63,22 +63,22 @@ Contul local **admin**:
    ollama pull bge-m3          # model de embedding
    ```
    Pentru a accepta conexiuni din rețea: `OLLAMA_HOST=0.0.0.0:11434`. Pentru mai multe răspunsuri simultane: `OLLAMA_NUM_PARALLEL=2` (sau mai mult).
-2. În consolă, la **Server nou**, introduceți adresa (ex. `http://mac1.banca.local:11434`) → **Adaugă**.
-3. Pentru fiecare server setați:
+2. În consolă apăsați **Adaugă server GPU**, scrieți adresa (IP sau domeniu, cu sau fără port; implicit 11434, ex. `192.168.1.20` sau `gpu.banca.local`) și apăsați **Verifică**. Aplicația se conectează și citește modelele instalate pe acel server.
+3. Alegeți din liste și apăsați **Adaugă**. Serverul este salvat imediat, iar modelele se încarcă pe el.
 
 | Câmp | Semnificație |
 |---|---|
-| Nume | o etichetă (ex. „Mac 1”) |
-| Chat | serverul primește întrebări și generează răspunsuri |
-| Embedding | serverul calculează vectorii pentru căutare și indexare |
-| Model de chat | „Global” sau un model propriu, ales din cele instalate pe acel server |
-| Simultan | răspunsuri în paralel pe acel server (= `OLLAMA_NUM_PARALLEL`); gol = valoarea implicită |
+| Nume | o etichetă (ex. „GPU 1”) |
+| Model de chat | scrie răspunsurile; „Fără chat” = serverul nu primește întrebări |
+| Model de embedding | calculează vectorii pentru căutare și indexare; „Fără embedding” = nu e folosit pentru asta |
+| Raționament (thinking) | pornit sau oprit pe acest server; disponibil doar dacă modelul îl suportă |
+| Utilizatori serviți simultan | răspunsuri în paralel; ceilalți așteaptă la coadă. Setați aceeași valoare pe server: `OLLAMA_NUM_PARALLEL` |
 
-4. **Testează** pe fiecare rând, apoi **Salvează**. Modelele se încarcă automat pe fiecare server.
+4. **Testează** măsoară viteza de răspuns. Creionul modifică serverul, coșul îl scoate din aplicație (modelele de pe el nu se șterg).
 
 Reguli:
 - cel puțin un server trebuie să aibă rolul *Chat* și cel puțin unul rolul *Embedding*;
-- **modelul de embedding este unul singur pentru toată aplicația** (*Configurație activă*), pentru că indexul documentelor e calculat cu el; schimbarea lui reindexează toate documentele;
+- **modelul de embedding este unul singur pentru toată aplicația**, pentru că indexul documentelor e calculat cu el; schimbarea lui reindexează toate documentele;
 - întrebările merg la serverul de chat cel mai liber; un server care nu răspunde e ocolit automat 30 de secunde; când toate sunt ocupate, utilizatorii văd poziția lor la coadă.
 
 Starea fiecărui server (încărcare, memorie GPU ocupată, modele încărcate, timpi, erori): *Monitorizare → Servere AI*.
@@ -194,7 +194,7 @@ Reguli:
 |---|---|
 | Generare | temperatură, memoria conversației, lungimea răspunsului, fereastra de context (recomandat **8192**) |
 | Căutare | numărul de fragmente, pragul de relevanță, reordonarea rezultatelor |
-| Funcții | căutare hibridă, completarea întrebărilor de continuare, întrebări înrudite, perioade de valabilitate, mod de raționament |
+| Funcții | căutare hibridă, completarea întrebărilor de continuare, întrebări înrudite, perioade de valabilitate |
 | Indexare | dimensiunea fragmentelor (schimbarea reindexează), OCR |
 | Procesare GPU | adresa serviciului GPU (secțiunea 5) |
 | Instrucțiuni pentru asistent | vezi mai jos |
@@ -238,6 +238,6 @@ Ordinea priorității: **reguli de securitate › regulile organizației › sti
 | Eroare de certificat TLS la LDAP | certificatul CA-ului intern nu e de încredere | instalați certificatul CA pe server sau dezactivați temporar verificarea |
 | Backend-ul nu pornește: portul 8000 ocupat | alt program folosește portul | `start.bat` trece automat pe 8001 |
 | Răspunsuri „Nu am găsit această informație” la orice | index gol sau serverele AI opriți | *Index documente* → fragmente > 0; *Monitorizare → Servere AI* |
-| Mesaj „poziția N” la întrebări | toate serverele de chat ocupate | adăugați servere sau creșteți *Simultan* |
+| Mesaj „poziția N” la întrebări | toate serverele de chat ocupate | adăugați servere sau creșteți *Utilizatori serviți simultan* |
 | Documentul încărcat nu apare în răspunsuri | e în așteptare, expirat sau în alt spațiu | *Bibliotecă* → starea documentului |
 | „Reordonarea a eșuat” în Monitorizare | serviciul GPU nu răspunde | porniți `gpu_worker.py` sau goliți adresa din *Setări RAG* |
