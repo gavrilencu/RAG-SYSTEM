@@ -1,0 +1,67 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: backend
+spec:
+  replicas: 1                     # mereu 1: indexul nu suportă două backend-uri pe aceleași date
+  strategy:
+    type: Recreate                # podul vechi se oprește complet înainte să pornească cel nou
+  selector:
+    matchLabels: {app: backend}
+  template:
+    metadata:
+      labels: {app: backend}
+    spec:
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 60
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001            # podul are drept de scriere pe volume
+        fsGroupChangePolicy: OnRootMismatch
+      containers:
+        - name: backend
+          image: insight-backend  # adresa și versiunea reală: kustomization.yaml
+          ports:
+            - containerPort: 8000
+          env:
+            - name: RAG_ADMIN_PASSWORD      # doar parola inițială; după schimbare se folosește cea din /data
+              valueFrom:
+                secretKeyRef: {name: insight-secrets, key: admin-password}
+            - name: RAG_TRUSTED_PROXIES     # IP-ul real al utilizatorului vine de la ingress
+              value: "*"
+            - name: TZ                      # ora pentru backup și perioadele de valabilitate
+              value: Europe/Chisinau
+          volumeMounts:
+            - {name: data, mountPath: /data}
+            - {name: models, mountPath: /models}
+          startupProbe:                     # până la 5 minute pentru pornire
+            tcpSocket: {port: 8000}
+            periodSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            httpGet: {path: /api/health, port: 8000}
+            periodSeconds: 15
+            timeoutSeconds: 10              # întreabă și serverele Ollama, care pot fi oprite
+          livenessProbe:
+            tcpSocket: {port: 8000}
+            periodSeconds: 20
+            failureThreshold: 6
+          resources:
+            requests: {cpu: "1", memory: 2Gi}
+            limits: {memory: 6Gi}
+      volumes:
+        - name: data
+          persistentVolumeClaim: {claimName: insight-data}
+        - name: models
+          persistentVolumeClaim: {claimName: insight-models}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: backend
+spec:
+  selector: {app: backend}
+  ports:
+    - port: 8000

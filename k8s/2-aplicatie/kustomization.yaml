@@ -1,0 +1,15 @@
+# La fiecare versiune nouă se schimbă doar newTag, apoi: kubectl apply -k k8s/2-aplicatie
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: otp-insight
+resources:
+  - backend.yaml
+  - frontend.yaml
+  - ingress.yaml
+images:
+  - name: insight-backend
+    newName: registry.banca.local/insight-backend     # SCHIMBAȚI cu registrul vostru
+    newTag: "1.0"
+  - name: insight-frontend
+    newName: registry.banca.local/insight-frontend
+    newTag: "1.0"

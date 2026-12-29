@@ -221,6 +221,8 @@ Ordinea priorității: **reguli de securitate › regulile organizației › sti
 
 ## 11. Kubernetes
 
+Pașii compleți, cu fișierele gata pregătite în `k8s/`: **[Kubernetes.md](Kubernetes.md)**. Pe scurt:
+
 - **frontend** și **backend** rulează în containere obișnuite; backend-ul trebuie să ajungă la serverele Ollama, la LDAP și (opțional) la serviciul GPU.
 - Montați un volum persistent pentru `/data` (setări, index, bibliotecă, `secret.key`) — un singur pod backend (indexul nu suportă mai multe procese pe același volum).
 - Variabile utile pentru backend: `RAG_ADMIN_PASSWORD`, `RAG_TRUSTED_PROXIES`, `RAG_WORKER_TOKEN`, `RAG_SSO_*`.

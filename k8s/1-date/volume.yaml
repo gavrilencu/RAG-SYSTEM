@@ -1,0 +1,33 @@
+# Se aplică O SINGURĂ DATĂ. Aici stau datele aplicației, separat de poduri: o versiune nouă nu le atinge.
+# NU ștergeți aceste volume și nici namespace-ul: odată cu ele se pot pierde toate datele.
+#
+# Discul trebuie să fie de tip bloc (Ceph RBD, Longhorn, vSphere, disc cloud), NU NFS / SMB:
+# SQLite și ChromaDB se pot corupe pe foldere de rețea.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: otp-insight
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: insight-data              # /data: documente, index, bibliotecă, setări, utilizatori, secret.key
+  namespace: otp-insight
+spec:
+  accessModes: [ReadWriteOnce]
+  # storageClassName: longhorn    # „kubectl get storageclass”; comentat = clasa implicită a clusterului
+  resources:
+    requests:
+      storage: 50Gi
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: insight-models            # /models: modelele OCR (se pot descărca din nou)
+  namespace: otp-insight
+spec:
+  accessModes: [ReadWriteOnce]
+  # storageClassName: longhorn
+  resources:
+    requests:
+      storage: 10Gi
